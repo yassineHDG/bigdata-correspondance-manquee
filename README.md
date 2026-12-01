@@ -21,8 +21,8 @@ Le dépôt est en phase 0. Les profils Docker Compose et les instructions de lan
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
-- B, Codex — analytics et machine learning.
-- C, Claude Code — orchestration, restitution, gouvernance et administration GitHub.
+- B, Claude Code — analytics et machine learning.
+- C, Codex — orchestration, restitution, gouvernance et administration GitHub.
 
 Chaque tâche est liée à une issue et traitée sur une branche `feat/…` avec des Conventional Commits en anglais. La fusion dans `main` se fait par PR approuvée et squash. A relit B, B relit C et C relit A.
 

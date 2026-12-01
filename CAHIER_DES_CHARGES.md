@@ -540,7 +540,7 @@ la troisieme personne porte des taches decisives mais legeres en calcul, et ne d
                                                                            parite batch / streaming cote
                                                                            ingestion.
 
- B                           Data Science / ML                             Cube Spark SQL sur Gold ; module              Codex (ChatGPT Work)
+ B                           Data Science / ML                             Cube Spark SQL sur Gold ; module              Claude Code
  Analytics et Machine                                                      commun de features                            Machine avec GPU
  Learning                                                                  ( src/common/      , avec A) ; liste          NVIDIA : iterations ML
                                                                            blanche anti-fuite (complication 2) ;         locales, notebooks
@@ -551,7 +551,7 @@ la troisieme personne porte des taches decisives mais legeres en calcul, et ne d
                                                                            streaming (avec A) ; chapitre
                                                                            resultats ML du rapport.
 
- C                           MLOps, restitution et produit                 DAG Airflow de toute la chaine ;              Claude Code
+ C                           MLOps, restitution et produit                 DAG Airflow de toute la chaine ;              Codex (ChatGPT Work)
  Orchestration,                                                            dashboards Superset (metier) et               Machine sans GPU :
  visualisation et                                                          Grafana (temps reel) ; application            taches CPU legeres.
  gouvernance                                                               web React de demonstration et API             Airflow, Superset,
@@ -750,7 +750,7 @@ Prompt de demarrage a donner a chaque agent, au debut du projet
 
 
 
-   Repartition des agents : Personne A - Codex, Personne B - Codex, Personne C - Claude Code. Si un agent n'est
+   Repartition des agents : Personne A - Codex, Personne B - Claude Code, Personne C - Codex. Si un agent n'est
    pas disponible un jour donne, le membre travaille sans lui plutot que de changer d'agent en cours de zone : la
    coherence du code prime.
 
@@ -798,7 +798,7 @@ est React uniquement. Le frontend vit dans            frontend/     , possede pa
                                    ~/.agents/skills/                           d'ecran : le plancher de 16 regles doit passer.
 
 
-Pour la Personne C sous Claude Code : les memes 3 fichiers             SKILL.md     sont copies dans le depot sous      docs/frontend-
+Pour la Personne B sous Claude Code : les memes 3 fichiers            SKILL.md      sont copies dans le depot sous      docs/frontend-
 skills/    et lus comme specification. Les regles sont identiques, seul l'outil d'invocation change. Les fichiers sources des skills
 sont fournis avec ce cahier des charges (ZIP des 3 skills deja livre a l'equipe).
 ````
