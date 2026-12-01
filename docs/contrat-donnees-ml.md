@@ -14,6 +14,7 @@ Une table des correspondances reconstruites, une ligne par couple (vol entrant, 
 | `in_crs_dep_ts_utc` | timestamp | Départ prévu du vol entrant, sert d'instant de décision `T` |
 | `in_crs_arr_ts_utc`, `out_crs_dep_ts_utc` | timestamp | Horaires prévus en UTC |
 | `missed` | int (0/1) | Label de correspondance ratée |
+| `in_arr_delay_min` | double | Retard réel à l'arrivée du vol entrant, null si annulé ou dérouté. Cible du GBTRegressor uniquement, jamais une feature |
 
 Toutes les heures en UTC, avec l'heure locale conservée à côté (complication 4).
 
@@ -23,12 +24,17 @@ Table `gold.ml_connection_features`, une ligne par correspondance :
 
 - les clés `connection_id`, `hub`, `in_crs_dep_ts_utc` ;
 - uniquement les features de la liste blanche de `docs/features-autorisees.md` ;
-- le label `missed` ;
+- le label `missed` (GBTClassifier) et la cible `in_arr_delay_min` (GBTRegressor) ;
 - la colonne `split` (`train`, `valid`, `test`).
 
 Le calcul des features partagées (historiques sur 30 jours, rotation des avions) vivra dans `src/common/features.py`, importé par le batch et le streaming (complication 5). Ce module est à écrire avec A.
 
 Partitionnement proposé : année, mois, hub (complication 6).
+
+## Deux modèles
+
+- **GBTClassifier** (imposé par le CDC §6) : probabilité que la correspondance soit ratée. Poids de classe dans le GBT, seuil choisi sur `valid` pour le meilleur rappel à précision fixée (`MIN_PRECISION` dans `src/ml/config.py`, à valider en équipe).
+- **GBTRegressor** (complément, non imposé) : retard d'arrivée du vol entrant, mesuré en MAE et RMSE contre une baseline « retard moyen de l'entraînement ». Il utilise exactement les mêmes features autorisées.
 
 ## Découpage temporel
 

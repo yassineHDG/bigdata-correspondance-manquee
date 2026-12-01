@@ -1,0 +1,4 @@
+# Dependencies for the ML code (src/ml) and its tests.
+pyspark==3.5.3
+mlflow==3.18.0
+pytest
