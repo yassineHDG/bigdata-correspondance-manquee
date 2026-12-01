@@ -1,0 +1,38 @@
+# Local datasets and Delta Lake tables
+/data/
+*.parquet
+*.delta
+_delta_log/
+
+# Generated models and experiment tracking
+models/
+*.joblib
+*.pkl
+*.pickle
+*.onnx
+*.pt
+*.pth
+mlruns/
+mlartifacts/
+mlflow-artifacts/
+mlflow.db
+mlflow.db-*
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Kafka and Spark Structured Streaming state
+checkpoints/
+kafka-checkpoints/
+streaming-checkpoints/
+spark-checkpoints/
+kafka-logs/
+
+# Generated Docker artifacts and local volumes
+.docker/
+docker-artifacts/
+docker-data/
+docker-volumes/
+docker-exports/
