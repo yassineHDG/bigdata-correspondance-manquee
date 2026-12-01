@@ -16,7 +16,11 @@ Le périmètre de départ couvre une année, 3 à 5 compagnies et 10 à 15 hubs.
 
 ## État de l’installation
 
-Le dépôt est en phase 0. Les profils Docker Compose et les instructions de lancement seront ajoutés lorsque les services correspondants seront disponibles. Spark et Spark MLlib utilisent le CPU.
+Le fichier `docker-compose.yml` définit le projet local `vols`. Vérifier le squelette Compose à la racine du dépôt avec `docker compose --env-file .env.example config --quiet`.
+
+Pour personnaliser la configuration, copier `.env.example` vers `.env` et y renseigner les variables locales. Le fichier `.env` est ignoré par Git.
+
+Les services, leurs profils et les instructions de lancement seront ajoutés au fil des phases. Spark et Spark MLlib utilisent le CPU.
 
 ## Équipe et GitHub
 
