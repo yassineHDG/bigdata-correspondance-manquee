@@ -1,0 +1,4 @@
+name: vols
+
+# Les services et leurs profils seront ajoutés au fil des phases.
+services: {}
