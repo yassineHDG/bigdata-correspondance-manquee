@@ -27,5 +27,4 @@ réduire la couverture des correspondances et des rotations.
 Les volumes seront mesurés à l’ingestion, par mois et pour l’année
 complète, sur trois populations : lignes BTS lues, lignes après le filtre
 compagnie et lignes après le filtre hub. Le dernier compte sera rapproché
-du nombre de lignes de vols dans Bronze. Le taux de réduction et le
-temps de traitement seront documentés après exécution.
+du nombre de lignes de vols dans Bronze. Pour chaque mois et pour l'année entière, calculer le taux de réduction global en pourcentage avec `100 × (1 − lignes après filtre hub / lignes BTS lues)`. Si aucune ligne BTS n'a été lue, indiquer « non calculable ». Pour chaque exécution, mesurer la durée entre le début de la lecture BTS et la fin de l'écriture des vols dans Bronze.
