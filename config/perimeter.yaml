@@ -1,0 +1,8 @@
+year: 2024
+
+# Codes BTS Reporting_Airline. Les exploitants régionaux déclarés sous
+# un autre code restent hors du périmètre de la V1.
+reporting_airlines: [AA, DL, UA]
+
+# Un vol est retenu si Origin ou Dest appartient à cette liste.
+hubs: [ATL, DFW, ORD, DEN, CLT, EWR, SFO, LAX, MIA, IAH, DTW, PHX]
