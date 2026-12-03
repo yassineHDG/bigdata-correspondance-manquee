@@ -59,14 +59,14 @@ Une correspondance appartient au mois de son instant de décision. Les historiqu
 
 | Question | Réponse de A | Statut |
 | --- | --- | --- |
-| Année et hubs | 2024 ; American, Delta, United ; 12 hubs : ATL, DFW, ORD, DEN, CLT, EWR, SFO, LAX, MIA, IAH, DTW, PHX. Un hub trop faible en volume sera remplacé en phase 1 | Validé |
-| MCT | 45 min si les deux vols sont domestiques, 60 min si l'un est international. Règle V1 dans `config/perimeter.yaml`, à affiner par hub si les volumes le justifient | Validé, voir le point 2 ci-dessous |
-| Taux de labels positifs | Inconnu avant Silver. Attendu : quelques %. Mesuré et documenté en phase 2 | À mesurer |
-| Vols sans `Tail_Number` | Attendu sous 5 %. Mesuré au téléchargement | À mesurer |
-| Vols sans METAR avant `T` | Attendu quasi nul sur les 12 hubs | À mesurer |
+| Année et hubs | 2024 ; American, Delta, United ; 12 hubs : ATL, DFW, ORD, DEN, CLT, EWR, SFO, LAX, MIA, IAH, DTW, PHX. | Validé |
+| MCT | 45 min pour les correspondances domestiques de la V1, selon la règle de projet donnée par A. | À confirmer dans la définition du label |
+| Taux de labels positifs | À mesurer sur les correspondances labellisées dans Silver | À mesurer |
+| Vols sans `Tail_Number` | À mesurer sur les vols du périmètre après lecture BTS | À mesurer |
+| Vols sans METAR avant `T` | À mesurer après jointure METAR, séparément à l'origine et au hub | À mesurer |
 
 ## Points à vérifier en phase 1
 
-1. **Compagnies régionales.** Une grande partie des vols d'apport vers les hubs est opérée par des régionales (SkyWest, Envoy, Republic, Endeavor…) sous la marque American Eagle, Delta Connection ou United Express. Depuis 2018, BTS distingue la compagnie qui opère le vol et le réseau qui le commercialise (Marketing Carrier On-Time Performance). Filtrer les 3 compagnies sur la compagnie opérante (`Reporting_Airline`) ferait perdre ces vols, et donc beaucoup de correspondances. Proposition : filtrer sur le réseau commercialisant (`Marketing_Airline_Network`). A confirme le nom exact de la colonne dans les fichiers téléchargés.
-2. **Vols internationaux.** Les données BTS On-Time ne contiennent que des vols domestiques sans escale. Le cas « l'un des vols est international » (MCT de 60 min) ne peut donc pas apparaître dans nos correspondances. En pratique, la règle V1 revient à un MCT de 45 min partout. La règle à 60 min peut rester dans la configuration, mais elle ne sera jamais utilisée.
-3. **METAR aux aéroports d'origine.** Les features `origin_wx_*` lisent la météo à l'origine du vol entrant, qui est souvent un petit aéroport hors des 12 hubs. Le taux de vols sans METAR avant `T` doit donc être mesuré aussi aux origines, pas seulement aux hubs.
+1. **Compagnies régionales.** En V1, conserver le filtre `Reporting_Airline` sur `AA`, `DL` et `UA` adopté dans la PR #13. Les vols déclarés sous d'autres codes sont exclus, y compris les vols régionaux commercialisés par ces réseaux. Étudier ultérieurement la table Marketing Carrier On-Time Performance et son champ `Marketing_Airline_Network` pour mesurer le gain de couverture.
+2. **Vols internationaux.** La table BTS Reporting Carrier On-Time Performance couvre les vols domestiques sans escale. Le seuil de 60 min pour les correspondances internationales est hors périmètre de la V1.
+3. **METAR aux aéroports d'origine.** Les features `origin_wx_*` lisent la météo à l'origine du vol entrant, qui peut se trouver hors des 12 hubs. Le taux de vols sans METAR avant `T` doit donc être mesuré aussi aux origines, pas seulement aux hubs.
