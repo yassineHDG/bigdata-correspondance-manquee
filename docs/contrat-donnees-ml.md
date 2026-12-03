@@ -40,7 +40,7 @@ Partitionnement proposé : année, mois, hub (complication 6).
 
 Le découpage se fait sur le mois de `in_crs_dep_ts_utc`. Le découpage aléatoire est interdit (CDC §6).
 
-| Partie | Mois (année du périmètre, 2024 proposé) | Usage |
+| Partie | Mois de 2024 | Usage |
 | --- | --- | --- |
 | `train` | janvier à septembre | Entraînement |
 | `valid` | octobre | Choix des hyperparamètres et du seuil |
@@ -55,10 +55,18 @@ Une correspondance appartient au mois de son instant de décision. Les historiqu
 - **Développement de B** : quelques jours d'un seul hub, lus depuis Silver dès que A l'a produit, pour itérer vite sur la machine de B.
 - **Échantillon pour C** : `data/sample-gold/`, quelques milliers de lignes de `gold.ml_connection_features` et des agrégats, fourni par A et B en phase 2 (CDC §7).
 
-## Questions pour A
+## Réponses de A (3 décembre 2026)
 
-1. Quelle année et quels hubs dans `config/perimeter.yaml` ? Le tableau ci-dessus suppose 2024.
-2. Quel MCT par hub, et d'où vient-il ?
-3. Le taux de labels positifs mesuré dans Silver (sortie attendue de la phase 2).
-4. Le taux de vols sans `Tail_Number` exploitable, qui empêche de reconstruire la rotation.
-5. Le taux de vols sans observation METAR avant `T`.
+| Question | Réponse de A | Statut |
+| --- | --- | --- |
+| Année et hubs | 2024 ; American, Delta, United ; 12 hubs : ATL, DFW, ORD, DEN, CLT, EWR, SFO, LAX, MIA, IAH, DTW, PHX. Un hub trop faible en volume sera remplacé en phase 1 | Validé |
+| MCT | 45 min si les deux vols sont domestiques, 60 min si l'un est international. Règle V1 dans `config/perimeter.yaml`, à affiner par hub si les volumes le justifient | Validé, voir le point 2 ci-dessous |
+| Taux de labels positifs | Inconnu avant Silver. Attendu : quelques %. Mesuré et documenté en phase 2 | À mesurer |
+| Vols sans `Tail_Number` | Attendu sous 5 %. Mesuré au téléchargement | À mesurer |
+| Vols sans METAR avant `T` | Attendu quasi nul sur les 12 hubs | À mesurer |
+
+## Points à vérifier en phase 1
+
+1. **Compagnies régionales.** Une grande partie des vols d'apport vers les hubs est opérée par des régionales (SkyWest, Envoy, Republic, Endeavor…) sous la marque American Eagle, Delta Connection ou United Express. Depuis 2018, BTS distingue la compagnie qui opère le vol et le réseau qui le commercialise (Marketing Carrier On-Time Performance). Filtrer les 3 compagnies sur la compagnie opérante (`Reporting_Airline`) ferait perdre ces vols, et donc beaucoup de correspondances. Proposition : filtrer sur le réseau commercialisant (`Marketing_Airline_Network`). A confirme le nom exact de la colonne dans les fichiers téléchargés.
+2. **Vols internationaux.** Les données BTS On-Time ne contiennent que des vols domestiques sans escale. Le cas « l'un des vols est international » (MCT de 60 min) ne peut donc pas apparaître dans nos correspondances. En pratique, la règle V1 revient à un MCT de 45 min partout. La règle à 60 min peut rester dans la configuration, mais elle ne sera jamais utilisée.
+3. **METAR aux aéroports d'origine.** Les features `origin_wx_*` lisent la météo à l'origine du vol entrant, qui est souvent un petit aéroport hors des 12 hubs. Le taux de vols sans METAR avant `T` doit donc être mesuré aussi aux origines, pas seulement aux hubs.
