@@ -40,7 +40,7 @@ Partitionnement proposé : année, mois, hub (complication 6).
 
 Le découpage se fait sur le mois de `in_crs_dep_ts_utc`. Le découpage aléatoire est interdit (CDC §6).
 
-| Partie | Mois (année du périmètre, 2024 proposé) | Usage |
+| Partie | Mois de 2024 | Usage |
 | --- | --- | --- |
 | `train` | janvier à septembre | Entraînement |
 | `valid` | octobre | Choix des hyperparamètres et du seuil |
@@ -55,10 +55,18 @@ Une correspondance appartient au mois de son instant de décision. Les historiqu
 - **Développement de B** : quelques jours d'un seul hub, lus depuis Silver dès que A l'a produit, pour itérer vite sur la machine de B.
 - **Échantillon pour C** : `data/sample-gold/`, quelques milliers de lignes de `gold.ml_connection_features` et des agrégats, fourni par A et B en phase 2 (CDC §7).
 
-## Questions pour A
+## Réponses de A (3 décembre 2026)
 
-1. Quelle année et quels hubs dans `config/perimeter.yaml` ? Le tableau ci-dessus suppose 2024.
-2. Quel MCT par hub, et d'où vient-il ?
-3. Le taux de labels positifs mesuré dans Silver (sortie attendue de la phase 2).
-4. Le taux de vols sans `Tail_Number` exploitable, qui empêche de reconstruire la rotation.
-5. Le taux de vols sans observation METAR avant `T`.
+| Question | Réponse de A | Statut |
+| --- | --- | --- |
+| Année et hubs | 2024 ; American, Delta, United ; 12 hubs : ATL, DFW, ORD, DEN, CLT, EWR, SFO, LAX, MIA, IAH, DTW, PHX. | Validé |
+| MCT | 45 min pour les correspondances domestiques de la V1, selon la règle de projet donnée par A. | À confirmer dans la définition du label |
+| Taux de labels positifs | À mesurer sur les correspondances labellisées dans Silver | À mesurer |
+| Vols sans `Tail_Number` | À mesurer sur les vols du périmètre après lecture BTS | À mesurer |
+| Vols sans METAR avant `T` | À mesurer après jointure METAR, séparément à l'origine et au hub | À mesurer |
+
+## Points à vérifier en phase 1
+
+1. **Compagnies régionales.** En V1, conserver le filtre `Reporting_Airline` sur `AA`, `DL` et `UA` adopté dans la PR #13. Les vols déclarés sous d'autres codes sont exclus, y compris les vols régionaux commercialisés par ces réseaux. Étudier ultérieurement la table Marketing Carrier On-Time Performance et son champ `Marketing_Airline_Network` pour mesurer le gain de couverture.
+2. **Vols internationaux.** La table BTS Reporting Carrier On-Time Performance couvre les vols domestiques sans escale. Le seuil de 60 min pour les correspondances internationales est hors périmètre de la V1.
+3. **METAR aux aéroports d'origine.** Les features `origin_wx_*` lisent la météo à l'origine du vol entrant, qui peut se trouver hors des 12 hubs. Le taux de vols sans METAR avant `T` doit donc être mesuré aussi aux origines, pas seulement aux hubs.
