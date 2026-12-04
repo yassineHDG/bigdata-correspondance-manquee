@@ -28,3 +28,80 @@ Les volumes seront mesurés à l’ingestion, par mois et pour l’année
 complète, sur trois populations : lignes BTS lues, lignes après le filtre
 compagnie et lignes après le filtre hub. Le dernier compte sera rapproché
 du nombre de lignes de vols dans Bronze. Pour chaque mois et pour l'année entière, calculer le taux de réduction global en pourcentage avec `100 × (1 − lignes après filtre hub / lignes BTS lues)`. Si aucune ligne BTS n'a été lue, indiquer « non calculable ». Pour chaque exécution, mesurer la durée entre le début de la lecture BTS et la fin de l'écriture des vols dans Bronze.
+
+
+### Reproduire l’ingestion Bronze
+
+Depuis la racine du dépôt, utiliser Python 3.12 et Java 17 (sous WSL
+sur Windows pour l’exécution de référence), puis lancer les commandes
+suivantes avec les 12 ZIP BTS sous `data/bts/` et l’archive METAR des hubs
+sous `data/metar/asos.csv`.
+
+```bash
+python -m pip install -r requirements-ingestion.txt
+python -B -m src.lakehouse.bronze --spark-memory 2g
+```
+
+Le job traite un ZIP par mois. Il conserve les champs nommés des fichiers
+sources et vérifie que le champ final sans nom des CSV BTS est vide. Les
+deux tables Delta se trouvent dans `data/bronze/flights/` et
+`data/bronze/metar/`. Chaque ligne porte `ingested_at` (UTC) et `source`.
+Le rapport local `data/bronze/report.json` conserve les compteurs et la
+correspondance aéroport-station.
+
+Les stations d’origine sont vérifiées dans le [catalogue IEM](https://mesonet.agron.iastate.edu/sites/networks.php),
+complété par la [correspondance IATA/ICAO NOAA](https://aviationweather.gov/data/api/).
+L’archive initiale des hubs `data/metar/asos.csv` a été exportée en UTC
+(`tz=UTC`), comme les fichiers METAR complémentaires mis en cache sous
+`data/metar/2024/`. Une relance avec le même périmètre et les
+mêmes fichiers utilise les mêmes identifiants de transaction Delta par
+source. La réconciliation compare les comptes par fichier source après
+lecture des deux tables.
+
+### Volumes BTS 2024 mesurés
+
+| Mois | Lignes BTS lues | Après filtre compagnie | Après filtre hub | Réduction globale |
+| --- | ---: | ---: | ---: | ---: |
+| 2024-01 | 547 271 | 210 585 | 179 909 | 67,13 % |
+| 2024-02 | 519 221 | 202 922 | 173 763 | 66,53 % |
+| 2024-03 | 591 767 | 229 856 | 196 507 | 66,79 % |
+| 2024-04 | 582 185 | 225 072 | 191 447 | 67,12 % |
+| 2024-05 | 609 743 | 239 302 | 203 988 | 66,55 % |
+| 2024-06 | 611 132 | 237 651 | 200 717 | 67,16 % |
+| 2024-07 | 634 613 | 246 050 | 207 629 | 67,28 % |
+| 2024-08 | 619 025 | 242 299 | 204 394 | 66,98 % |
+| 2024-09 | 582 622 | 229 466 | 194 733 | 66,58 % |
+| 2024-10 | 615 497 | 243 515 | 206 904 | 66,38 % |
+| 2024-11 | 575 404 | 222 163 | 189 498 | 67,07 % |
+| 2024-12 | 590 581 | 225 050 | 192 339 | 67,43 % |
+| **Année 2024** | 7 079 061 | 2 753 931 | 2 341 828 | 66,92 % |
+
+Le compte annuel après filtre correspond aux **2 341 828 lignes** relues dans Bronze.
+Ingestion fraîche avec les deux tables Bronze absentes au démarrage :
+**204,09 s**, mesurées juste avant la première extraction du CSV BTS
+et juste après la dernière écriture Delta des vols. La préparation des
+filtres, l’affichage des compteurs et le nettoyage du dossier temporaire
+sont hors chronométrage. Les journaux montrent 12 nouvelles écritures
+Delta de vols. La relance idempotente de **89,03 s** a ignoré les
+transactions déjà présentes.
+
+
+### Couverture METAR mesurée
+
+**1 737 433 observations** relues dans Bronze, issues de 12 CSV
+d’archives IEM. Les **165 stations** couvrent les 12 hubs et les 153
+origines hors hubs retenues. Chaque station a des observations dans les
+douze mois 2024. Les 1 980 couples station–mois attendus ont été vérifiés
+dans Bronze. La clé `metar_missing_station_months` de `report.json`
+contient une liste vide. Le catalogue historique IEM a confirmé les anciens
+identifiants FCA → GPI et PBI → DJT. Aucune origine ne reste sans station
+vérifiée et chaque station a renvoyé des observations. La disponibilité
+d’une observation avant l’instant de décision T pour chaque vol sera
+mesurée lors de la jointure Silver.
+
+### Vérification de la relance
+
+Après avoir complété les deux archives issues d’alias, une relance de la
+même commande a redonné les mêmes volumes mensuels et annuels et les
+mêmes comptes par source. Les deux tables ont conservé chacune leurs
+12 commits Delta, avec journaux JSON identiques par SHA-256.
