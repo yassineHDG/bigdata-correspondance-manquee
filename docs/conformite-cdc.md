@@ -77,10 +77,13 @@ lecture des deux tables.
 | **Année 2024** | 7 079 061 | 2 753 931 | 2 341 828 | 66,92 % |
 
 Le compte annuel après filtre correspond aux **2 341 828 lignes** relues dans Bronze.
-Relance idempotente : **89,03 s**, mesurées juste avant la première
-extraction du CSV BTS et juste après le dernier appel d’écriture Delta
-des vols. La préparation des filtres, l’affichage des compteurs et le
-nettoyage du dossier temporaire sont hors chronométrage.
+Ingestion fraîche avec les deux tables Bronze absentes au démarrage :
+**204,09 s**, mesurées juste avant la première extraction du CSV BTS
+et juste après la dernière écriture Delta des vols. La préparation des
+filtres, l’affichage des compteurs et le nettoyage du dossier temporaire
+sont hors chronométrage. Les journaux montrent 12 nouvelles écritures
+Delta de vols. La relance idempotente de **89,03 s** a ignoré les
+transactions déjà présentes.
 
 
 ### Couverture METAR mesurée
