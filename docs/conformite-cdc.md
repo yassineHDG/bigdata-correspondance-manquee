@@ -51,8 +51,9 @@ correspondance aéroport-station.
 
 Les stations d’origine sont vérifiées dans le [catalogue IEM](https://mesonet.agron.iastate.edu/sites/networks.php),
 complété par la [correspondance IATA/ICAO NOAA](https://aviationweather.gov/data/api/).
-Les fichiers METAR supplémentaires sont téléchargés en UTC et mis en
-cache sous `data/metar/2024/`. Une relance avec le même périmètre et les
+L’archive initiale des hubs `data/metar/asos.csv` a été exportée en UTC
+(`tz=UTC`), comme les fichiers METAR complémentaires mis en cache sous
+`data/metar/2024/`. Une relance avec le même périmètre et les
 mêmes fichiers utilise les mêmes identifiants de transaction Delta par
 source. La réconciliation compare les comptes par fichier source après
 lecture des deux tables.
@@ -76,7 +77,10 @@ lecture des deux tables.
 | **Année 2024** | 7 079 061 | 2 753 931 | 2 341 828 | 66,92 % |
 
 Le compte annuel après filtre correspond aux **2 341 828 lignes** relues dans Bronze.
-Première exécution : **214,16 s** entre le début de la lecture BTS et la fin de l’écriture des vols.
+Relance idempotente : **89,03 s**, mesurées juste avant la première
+extraction du CSV BTS et juste après le dernier appel d’écriture Delta
+des vols. La préparation des filtres, l’affichage des compteurs et le
+nettoyage du dossier temporaire sont hors chronométrage.
 
 
 ### Couverture METAR mesurée
@@ -84,7 +88,9 @@ Première exécution : **214,16 s** entre le début de la lecture BTS et la fin 
 **1 737 433 observations** relues dans Bronze, issues de 12 CSV
 d’archives IEM. Les **165 stations** couvrent les 12 hubs et les 153
 origines hors hubs retenues. Chaque station a des observations dans les
-douze mois 2024. Le catalogue historique IEM a confirmé les anciens
+douze mois 2024. Les 1 980 couples station–mois attendus ont été vérifiés
+dans Bronze. La clé `metar_missing_station_months` de `report.json`
+contient une liste vide. Le catalogue historique IEM a confirmé les anciens
 identifiants FCA → GPI et PBI → DJT. Aucune origine ne reste sans station
 vérifiée et chaque station a renvoyé des observations. La disponibilité
 d’une observation avant l’instant de décision T pour chaque vol sera

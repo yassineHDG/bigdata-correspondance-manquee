@@ -69,15 +69,16 @@ def load_flights(spark, root, year, config, target):
     months = []
     expected = {}
     origins = set()
-    start = perf_counter()
     carrier = F.col("Reporting_Airline").isin(config["reporting_airlines"])
     inbound = F.col("Dest").isin(config["hubs"])
     origin_is_hub = F.col("Origin").isin(config["hubs"])
     retained = carrier & (inbound | origin_is_hub)
-    for month in range(1, 13):
-        archive = root / "bts" / f"On_Time_Reporting_Carrier_On_Time_Performance_1987_present_{year}_{month}.zip"
-        with TemporaryDirectory(prefix="vols-bts-") as directory:
-            raw_csv = Path(directory) / "flights.csv"
+    with TemporaryDirectory(prefix="vols-bts-") as directory:
+        for month in range(1, 13):
+            archive = root / "bts" / f"On_Time_Reporting_Carrier_On_Time_Performance_1987_present_{year}_{month}.zip"
+            raw_csv = Path(directory) / f"flights-{month:02d}.csv"
+            if month == 1:
+                start = perf_counter()
             source = extract_flight_csv(archive, raw_csv)
             with raw_csv.open(newline="", encoding="utf-8-sig") as handle:
                 header = next(csv.reader(handle))
@@ -101,11 +102,14 @@ def load_flights(spark, root, year, config, target):
             if stats.pop("unnamed_values"):
                 raise ValueError(f"Unexpected data in unnamed BTS field: {archive}")
             append_batch(frame.where(retained).drop(*unnamed), target, source, ["Year", "Month", "Origin"])
+            if month == 12:
+                end = perf_counter()
             if stats["hub"]:
                 expected[source] = stats["hub"]
             months.append({"month": month, **stats})
-            print(f"BTS {year}-{month:02d}: {stats}", flush=True)
-    return months, expected, origins, perf_counter() - start
+    for row in months:
+        print(f"BTS {year}-{row['month']:02d}: {row}", flush=True)
+    return months, expected, origins, end - start
 
 
 def reduction(read, retained):
@@ -148,6 +152,19 @@ def main():
                 weather_manifest[source] = count
         weather = spark.read.format("delta").load(str(metar_path))
         reconcile(weather, weather_manifest)
+        expected_station_months = {
+            (station, f"{month:02d}")
+            for station in set(config["hubs"]) | set(stations.values())
+            for month in range(1, 13)
+        }
+        observed_station_months = {
+            (row.station, row.month)
+            for row in weather.select("station", "month").distinct().collect()
+        }
+        missing_station_months = [
+            {"station": station, "month": month}
+            for station, month in sorted(expected_station_months - observed_station_months)
+        ]
         totals = {key: sum(row[key] for row in months) for key in ("read", "carrier", "hub")}
         for row in [*months, totals]:
             row["reduction_pct"] = reduction(row["read"], row["hub"])
@@ -156,6 +173,7 @@ def main():
             "bronze_flights": sum(flight_manifest.values()), "bronze_metar": sum(weather_manifest.values()),
             "origin_station_mapping": stations, "unverified_origins": unverified,
             "stations_without_observations": no_observations,
+            "metar_missing_station_months": missing_station_months,
         }
         result = json.dumps(report, ensure_ascii=False, indent=2)
         (root / "bronze" / "report.json").write_text(result + "\n", encoding="utf-8")
