@@ -83,6 +83,8 @@ def prepare(df):
 
 
 def run_classifier(df):
+    # Unlabelled pairs (missed is null) are excluded from training and metrics.
+    df = df.where(F.col(LABEL_COLUMN).isNotNull())
     train, _ = add_class_weight(df.where("split = 'train'"))
     model = build_classifier().fit(train)
     valid = evaluate.with_positive_score(model.transform(df.where("split = 'valid'")))

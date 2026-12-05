@@ -86,3 +86,17 @@ def test_pipelines_train_end_to_end(spark):
     assert cls["test_recall"] > cls["baseline_recall"]
     _, reg = run_regressor(df)
     assert reg["test_mae"] < reg["baseline_mae"]
+
+
+def test_classifier_ignores_unlabelled_pairs(spark):
+    rows = [_row(m, i, int(i % 4 == 0)) for m in range(1, 13) for i in range(12)]
+    # Unlabelled pairs (inbound cancelled, actual times missing) in every split.
+    for m in range(1, 13):
+        unlabelled = _row(m, 13, 0)
+        unlabelled[LABEL_COLUMN] = None
+        rows.append(unlabelled)
+    df = prepare(spark.createDataFrame(rows))
+    _, metrics = run_classifier(df)
+    test_rows = metrics["baseline_tp"] + metrics["baseline_fp"] + metrics["baseline_fn"] + metrics["baseline_tn"]
+    assert test_rows == 24  # 2 test months x 12 labelled pairs, the 2 unlabelled ones dropped
+    assert metrics["baseline_positive_rate"] == pytest.approx(6 / 24)
