@@ -6,18 +6,22 @@ import great_expectations as gx
 from pyspark.sql import functions as F
 
 
-def check_input(frame, name, report_dir):
-    """Run GX on the row classification used by the Silver admission gate."""
+def validate_accepted(frame, name, column):
     context = gx.get_context(mode="ephemeral")
     source = context.data_sources.add_spark(name=f"silver_{name}")
     asset = source.add_dataframe_asset(name=name)
     batch = asset.add_batch_definition_whole_dataframe("input").get_batch(
-        batch_parameters={"dataframe": frame.select("quality_status")}
+        batch_parameters={"dataframe": frame.select(column)}
     )
-    result = batch.validate(
-        gx.expectations.ExpectColumnValuesToBeInSet(column="quality_status", value_set=["accepted"]),
+    return batch.validate(
+        gx.expectations.ExpectColumnValuesToBeInSet(column=column, value_set=["accepted"]),
         result_format="SUMMARY",
     )
+
+
+def check_input(frame, name, report_dir):
+    """Run GX on the row classification used by the Silver admission gate."""
+    result = validate_accepted(frame, name, "quality_status")
     (report_dir / f"gx_{name}.json").write_text(json.dumps(result.to_json_dict(), indent=2) + "\n", encoding="utf-8")
     return result.result["element_count"], result.result["unexpected_count"]
 

@@ -13,7 +13,7 @@ import yaml
 from scripts.download_data import verified_stations
 from src.lakehouse.bronze import spark_session
 from src.lakehouse.label import MAX_SCHEDULED_LAYOVER, is_admissible, missed_label
-from src.lakehouse.quality.silver import reconcile_quality, write_delta
+from src.lakehouse.quality.silver import reconcile_quality, validate_accepted, write_delta
 from src.lakehouse.silver_time import airport_zone, resolve_flight_times
 
 
@@ -137,8 +137,13 @@ def prepare_metar(raw):
     )
 
 
+def same_utc_hour(observed):
+    # The Spark session runs in UTC.
+    return F.date_trunc("hour", observed) == F.date_trunc("hour", "crs_dep_ts_utc")
+
+
 def metar_before_t(flights, observations, hubs):
-    """Attach the latest report in the UTC hour or earlier, strictly before T."""
+    """Attach the latest report before T and expose it separately if it is in T's UTC hour."""
     targets = flights.where(F.col("dest").isin(hubs)).select(
         "flight_id", F.col("crs_dep_ts_utc").alias("instant"),
         F.explode(F.array(
@@ -152,7 +157,7 @@ def metar_before_t(flights, observations, hubs):
     )
     events = targets.unionByName(reports, allowMissingColumns=True)
     timeline = Window.partitionBy("station").orderBy(
-        F.date_trunc("hour", "instant"), F.col("instant"), F.col("flight_id").isNull()
+        F.col("instant"), F.col("flight_id").isNull()
     ).rowsBetween(Window.unboundedPreceding, Window.currentRow)
     matches = (
         events.withColumn("latest", F.last("observation", ignorenulls=True).over(timeline))
@@ -162,7 +167,11 @@ def metar_before_t(flights, observations, hubs):
             for endpoint in ("origin", "hub")
         ])
     )
-    return flights.join(matches, "flight_id", "left")
+    joined = flights.join(matches, "flight_id", "left")
+    return joined.withColumns({
+        f"{side}_hourly_metar": F.when(same_utc_hour(f"{side}_metar.observed_at_utc"), F.col(f"{side}_metar"))
+        for side in ("origin", "hub")
+    })
 
 
 def rotations(flights):
@@ -229,18 +238,38 @@ def share(count, total):
     return count / total if total else None
 
 
-def metrics(flights, connections, raw, quality, hubs):
-    count = F.count
-    missing_tail = raw.agg(count(F.when(F.col("Tail_Number").isNull() | (F.trim("Tail_Number") == ""), 1))).first()[0]
-    inbound = flights.where(F.col("dest").isin(hubs))
-    weather = inbound.agg(
-        count("*").alias("inbound"),
-        *(count(F.when(F.col(f"{side}_metar").isNull(), 1)).alias(f"missing_{side}") for side in ("origin", "hub")),
-        *(count(F.when(F.col(f"{station}_station").isNull(), 1)).alias(f"no_station_{side}")
+def validate_metar_join(flights, hubs, output):
+    associations = {
+        "missing_origin": "origin_metar", "missing_hub": "hub_metar",
+        "missing_hourly_origin": "origin_hourly_metar", "missing_hourly_hub": "hub_hourly_metar",
+    }
+    valid = F.lit(True)
+    for name in associations.values():
+        observed = F.col(f"{name}.observed_at_utc")
+        eligible = observed < F.col("crs_dep_ts_utc")
+        if name.endswith("_hourly_metar"):
+            eligible &= same_utc_hour(observed)
+        valid &= F.col(name).isNull() | F.coalesce(eligible, F.lit(False))
+
+    checked = flights.withColumn("metar_join_status", F.when(valid, "accepted").otherwise("invalid"))
+    result = validate_accepted(checked, "metar_join", "metar_join_status")
+    weather = flights.where(F.col("dest").isin(hubs)).agg(
+        F.count("*").alias("inbound"),
+        *(F.count(F.when(F.col(name).isNull(), 1)).alias(metric) for metric, name in associations.items()),
+        *(F.count(F.when(F.col(f"{station}_station").isNull(), 1)).alias(f"no_station_{side}")
           for side, station in (("origin", "origin"), ("hub", "dest"))),
     ).first().asDict()
-    for side in ("origin", "hub"):
-        weather[f"missing_{side}_rate"] = share(weather[f"missing_{side}"], weather["inbound"])
+    for metric in associations:
+        weather[f"{metric}_rate"] = share(weather[metric], weather["inbound"])
+    audit = {"validation": result.to_json_dict(), "coverage": weather}
+    (output / "gx_metar_join.json").write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+    if not result.success:
+        raise RuntimeError(f"Invalid METAR matches on {result.result['unexpected_count']} flights. Coverage: {weather}")
+    return weather
+
+
+def metrics(connections, raw, quality, weather):
+    missing_tail = raw.agg(F.count(F.when(F.col("Tail_Number").isNull() | (F.trim("Tail_Number") == ""), 1))).first()[0]
     labels = {row.unlabelled_reason or str(row.missed): row["count"] for row in
               connections.groupBy("missed", "unlabelled_reason").count().collect()}
     positive, negative = labels.get("1", 0), labels.get("0", 0)
@@ -271,15 +300,19 @@ def build(spark, root, config, output):
         }
         flights = metar_before_t(
             rotations(cleaned_flights(prepared)), observations.where(F.col("quality_status") == "accepted"), config["hubs"]
-        )
-        write_delta(flights, output / "flights")
+        ).persist(StorageLevel.DISK_ONLY)
+        try:
+            metar_coverage = validate_metar_join(flights, config["hubs"], output)
+            write_delta(flights, output / "flights")
+        finally:
+            flights.unpersist()
     finally:
         prepared.unpersist()
         observations.unpersist()
     flights = spark.read.format("delta").load(str(output / "flights"))
     write_delta(reconstruct_connections(flights, config["hubs"]), output / "connections")
     connections = spark.read.format("delta").load(str(output / "connections"))
-    report = metrics(flights, connections, raw, quality, config["hubs"])
+    report = metrics(connections, raw, quality, metar_coverage)
     text = json.dumps(report, indent=2)
     (output / "report.json").write_text(text + "\n", encoding="utf-8")
     print(text, flush=True)
