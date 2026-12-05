@@ -1,0 +1,2 @@
+-r requirements-ingestion.txt
+great-expectations==1.25.0
