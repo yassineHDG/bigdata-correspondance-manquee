@@ -136,6 +136,11 @@ Great Expectations et les tables de rejets concordent. Les
 motif `unresolved_scheduled_times`. Les sorties locales
 `gx_flights.json`, `gx_metar.json` et `report.json` conservent le
 détail, avec une table Delta de rejets par source.
+Le contrôle `gx_metar_join.json` vérifie avant l’écriture Delta que
+chaque rapport associé précède strictement `T` et que chaque rapport
+de l’association horaire appartient à l’heure UTC de `T`. Il publie
+les absences séparément pour les deux associations, à l’origine et
+au hub. Une association invalide bloque l’écriture.
 
 | Mesure 2024 | Numérateur / dénominateur | Taux |
 | --- | ---: | ---: |
@@ -145,8 +150,17 @@ détail, avec une table Delta de rejets par source.
 | Vols Bronze sans `Tail_Number` renseigné | 11 495 / 2 341 828 | 0,4909 % |
 | Vols Silver entrants sans METAR avant `T` à l’origine | 0 / 1 395 411 | 0,0000 % |
 | Vols Silver entrants sans METAR avant `T` au hub | 0 / 1 395 411 | 0,0000 % |
+| Vols Silver entrants sans METAR avant `T` dans la même heure UTC à l’origine | 1 202 649 / 1 395 411 | 86,1860 % |
+| Vols Silver entrants sans METAR avant `T` dans la même heure UTC au hub | 1 202 367 / 1 395 411 | 86,1658 % |
 
 Les 1 395 411 vols Silver entrants ont une station associée
 aux deux extrémités et un rapport strictement antérieur à `T` pour
-chacune. Ce taux mesure la présence d’un rapport antérieur selon la
-jointure actuelle, qui ne fixe pas d’ancienneté maximale.
+chacune. Ce premier indicateur couvre aussi les rapports des heures
+UTC précédentes. Pour un départ prévu à `10:00Z`, par exemple,
+un rapport de `09:55Z` compte comme antérieur à `T` et l’association
+horaire reste vide.
+
+Les taux horaires ont été mesurés en rejouant la jointure sur les
+2 337 474 vols Silver 2024 et les observations Bronze, avec le même
+contrôle Great Expectations que dans le build ci-dessus. Le contrôle
+a vérifié l’ensemble des vols et relevé zéro association invalide.

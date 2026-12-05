@@ -22,6 +22,7 @@ séparément.
 | `cancelled`, `diverted`, `arr_delay_min` | Statuts BTS typés et retard d’arrivée en minutes si une arrivée normale est établie. |
 | `tail_number`, `prev_flight_id` | Identifiant d’avion normalisé et vol précédent observé dans le périmètre Bronze, ordonné par départ prévu UTC et identifiant de vol. La référence permet de retrouver les horaires du précédent dans la table. Les tronçons hors périmètre peuvent manquer. |
 | `origin_metar`, `hub_metar` | Pour un vol entrant, dernier rapport de chaque station strictement avant le départ prévu du vol entrant (`T`). Chaque structure contient `observed_at_utc`, le texte METAR, le vent, la visibilité, les codes météo et la provenance. |
+| `origin_hourly_metar`, `hub_hourly_metar` | Même structure, renseignée uniquement si le dernier rapport à la station est dans la même heure UTC que `T`. La valeur est nulle si le rapport est absent ou date d’une heure antérieure. |
 | `source` | Provenance Bronze du vol. |
 
 Les heures planifiées sont résolues avec la durée prévue BTS et les
@@ -32,11 +33,11 @@ contre le HHMM réel. Pour un déroutement ayant rejoint sa destination,
 l’arrivée au hub peut être établie par le retard BTS dédié. La cible
 `in_arr_delay_min` reste nulle pour un vol dérouté.
 
-La jointure météo ordonne les événements par station, heure UTC et
-instant UTC. Elle peut remonter à une heure antérieure en l’absence de
-rapport admissible dans l’heure de `T`. Un rapport à `T` ou après
-ne peut pas correspondre. Aucune ancienneté maximale n’est définie
-dans le contrat courant.
+La jointure météo ordonne les événements par station et instant UTC.
+Une observation à `T` ou après est exclue des deux associations.
+Le dernier rapport avant `T` reste disponible pour le contrat ML avec
+l’ancienneté permise par ce contrat. L’association horaire ne retient
+ce rapport que si son heure UTC est celle de `T`.
 
 ## Correspondances (`data/silver/connections`)
 
@@ -57,6 +58,12 @@ et `quality_status`. Les doublons sont arbitrés de manière déterministe
 et comptés. Les rapports `gx_flights.json` et `gx_metar.json`
 enregistrent les résultats Great Expectations sur les critères
 d’admission, rapprochés des comptes de lignes dans `report.json`.
+Avant l’écriture des vols, Great Expectations vérifie que tous les
+rapports associés précèdent `T` et que les associations horaires
+sont dans la même heure UTC que `T`. `gx_metar_join.json` consigne
+le résultat et la couverture. Une association invalide bloque
+l’écriture. Les rapports absents restent nuls et sont comptés
+séparément à l’origine et au hub pour chacune des deux associations.
 
 Le taux de labels positifs se calcule sur les paires labellisées. Les
 taux d’exclusion par motif se calculent sur toutes les paires
