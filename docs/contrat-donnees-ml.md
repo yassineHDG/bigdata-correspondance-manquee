@@ -13,10 +13,13 @@ Une table des correspondances reconstruites, une ligne par couple (vol entrant, 
 | `hub` | string | Code IATA de l'aéroport de correspondance |
 | `in_crs_dep_ts_utc` | timestamp | Départ prévu du vol entrant, sert d'instant de décision `T` |
 | `in_crs_arr_ts_utc`, `out_crs_dep_ts_utc` | timestamp | Horaires prévus en UTC |
-| `missed` | int (0/1) | Label de correspondance ratée |
+| `missed` | int (0/1), nullable | Label de correspondance ratée (`docs/definition-correspondance.md` §3). `0` ou `1` pour une paire labellisée, null pour une paire candidate non labellisée |
+| `unlabelled_reason` | string, nullable | Null si `missed` est renseigné. Sinon `inbound_cancelled` (vol entrant annulé) ou `actual_time_missing` (arrivée réelle de l'entrant ou départ réel du sortant non établi) |
 | `in_arr_delay_min` | double | Retard réel à l'arrivée du vol entrant, null si annulé ou dérouté. Cible du GBTRegressor uniquement, jamais une feature |
 
 Toutes les heures en UTC, avec l'heure locale conservée à côté (complication 4).
+
+Les paires hors définition (escale prévue hors de 45 min à 4 h, ou changement de jour local au hub) ne figurent pas dans la table. Les paires non labellisées y restent, pour que Silver puisse compter les exclusions par motif. Le taux de `missed = 1` se calcule uniquement sur les paires où `missed` n'est pas null.
 
 ## Ce que B produit dans Gold
 
@@ -24,7 +27,7 @@ Table `gold.ml_connection_features`, une ligne par correspondance :
 
 - les clés `connection_id`, `hub`, `in_crs_dep_ts_utc` ;
 - uniquement les features de la liste blanche de `docs/features-autorisees.md` ;
-- le label `missed` (GBTClassifier) et la cible `in_arr_delay_min` (GBTRegressor) ;
+- le label `missed` (GBTClassifier) et la cible `in_arr_delay_min` (GBTRegressor). Le GBTClassifier n'est entraîné et évalué que sur les lignes où `missed` n'est pas null ;
 - la colonne `split` (`train`, `valid`, `test`).
 
 Le calcul des features partagées (historiques sur 30 jours, rotation des avions) vivra dans `src/common/features.py`, importé par le batch et le streaming (complication 5). Ce module est à écrire avec A.

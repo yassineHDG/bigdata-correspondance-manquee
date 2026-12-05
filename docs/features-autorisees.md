@@ -67,6 +67,7 @@ Les noms ci-dessous sont ceux de la table Gold de features (`gold.ml_connection_
 | `late_aircraft_delay_min` | Cause de retard (`LateAircraftDelay`), déclarée après l'arrivée |
 | `actual_layover_min` | Escale réelle, dérivée de l'issue de la correspondance |
 | `missed` | Label lui-même |
+| `unlabelled_reason` | Motif d'absence de label, dérivé des annulations et des horaires réels |
 | `split` | Colonne technique du découpage temporel |
 
 ## Question ouverte à trancher en équipe
