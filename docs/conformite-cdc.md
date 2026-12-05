@@ -105,3 +105,48 @@ Après avoir complété les deux archives issues d’alias, une relance de la
 même commande a redonné les mêmes volumes mensuels et annuels et les
 mêmes comptes par source. Les deux tables ont conservé chacune leurs
 12 commits Delta, avec journaux JSON identiques par SHA-256.
+
+## Phase 2 — build Silver (§3.3 et complications 1 et 4)
+
+Le [dictionnaire Silver](dictionnaire-silver.md) décrit les tables,
+les horodatages, la rotation et les contrôles. Depuis la racine du dépôt,
+avec Java 17, les tables Bronze existantes et les instantanés de
+référentiel sous `data/metar/metadata/` :
+
+```bash
+python -m pip install -r requirements-silver.txt
+export PYSPARK_PYTHON="$(command -v python)"
+python -B -m src.lakehouse.silver --spark-memory 2g
+```
+
+Le build publie les sorties et le rapport dans `data/silver/` après
+validation. Pour reproduire l’exécution avec une sortie déjà présente,
+utiliser `--data-dir` sur une copie locale du Bronze et du référentiel
+dans un répertoire de données dont la table Silver est absente.
+L’exécution de référence a utilisé une copie des entrées sur un disque
+Linux WSL avant de transférer les sorties dans `data/silver/`.
+
+| Source | Lignes Bronze | Admis dans Silver ou pour la jointure | Rejets journalisés |
+| --- | ---: | ---: | ---: |
+| Vols | 2 341 828 | 2 337 474 | 4 354 |
+| METAR | 1 737 433 | 1 737 433 | 0 |
+
+Great Expectations et les tables de rejets concordent. Les
+4 354 rejets de vols sont tous associés au
+motif `unresolved_scheduled_times`. Les sorties locales
+`gx_flights.json`, `gx_metar.json` et `report.json` conservent le
+détail, avec une table Delta de rejets par source.
+
+| Mesure 2024 | Numérateur / dénominateur | Taux |
+| --- | ---: | ---: |
+| Labels positifs parmi les paires labellisées | 6 565 693 / 90 490 305 | 7,2557 % |
+| Paires admissibles sans label, entrant annulé | 1 221 101 / 91 716 902 | 1,3314 % |
+| Paires admissibles sans label, heure réelle non établie | 5 496 / 91 716 902 | 0,0060 % |
+| Vols Bronze sans `Tail_Number` renseigné | 11 495 / 2 341 828 | 0,4909 % |
+| Vols Silver entrants sans METAR avant `T` à l’origine | 0 / 1 395 411 | 0,0000 % |
+| Vols Silver entrants sans METAR avant `T` au hub | 0 / 1 395 411 | 0,0000 % |
+
+Les 1 395 411 vols Silver entrants ont une station associée
+aux deux extrémités et un rapport strictement antérieur à `T` pour
+chacune. Ce taux mesure la présence d’un rapport antérieur selon la
+jointure actuelle, qui ne fixe pas d’ancienneté maximale.
