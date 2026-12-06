@@ -210,9 +210,15 @@ selon cette convention. L’audit a duré 49,19 s avec une mémoire Spark borné
 
 La mesure porte sur trois fenêtres proches des découpages temporels.
 
-Pour lancer Gold après la livraison du module de B, retirer `--coverage-only`
-et fournir `--max-metar-age-min` avec le seuil validé. Le contrôle de couverture
-s’exécute avant l’écriture. Les cibles sont ajoutées après l’appel du module.
+Le module partagé a été intégré par la PR #28. La commande suivante produit
+Gold avec le seuil V1 de 90 minutes.
+
+```bash
+python -B -m src.lakehouse.gold --data-dir data --spark-memory 2g --coverage-at 2024-09-30T12:00:00Z --coverage-at 2024-10-01T12:00:00Z --coverage-at 2024-11-01T12:00:00Z --max-metar-age-min 90.0
+```
+
+Le contrôle de couverture s’exécute avant l’écriture. Les cibles sont
+ajoutées après l’appel du module.
 
 ### Parité et échantillon pour C
 
@@ -222,7 +228,8 @@ Sur un même échantillon figé, chaque parcours exportera un répertoire
 et `streaming/` dans `data/parity/`, puis lancer
 `VOLS_PARITY_DIR=data/parity python -m pytest tests/test_parity.py`. Le test
 exige les mêmes clés uniques, colonnes, types et valeurs, y compris les valeurs
-nulles. Le rejeu complet attend le module de B et le parcours streaming.
+nulles. La vérification complète attend les sorties batch et streaming du
+même échantillon figé.
 
 L’export suivant sera utilisable avec une table Gold validée. Il fige la
 version Delta, sélectionne une partition et prend les premières clés dans
@@ -235,5 +242,5 @@ python -B -m src.lakehouse.gold_sample --year "$YEAR" --month "$MONTH" \
 
 `data/sample-gold/` contient `ml_connection_features/`, `aggregates/`
 (paires, labellisées et ratées regroupées par partition et split) et
-`manifest.json`. Le gel définitif attend les features de B. Les sorties et
-les échantillons sont sous `data/`, ignoré par Git.
+`manifest.json`. Le gel définitif dépend d’une table Gold validée. Les sorties
+et les échantillons sont sous `data/`, ignoré par Git.

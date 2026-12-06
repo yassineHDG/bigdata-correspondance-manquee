@@ -3,7 +3,6 @@
 import argparse
 from datetime import datetime, timezone
 import json
-from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
@@ -11,7 +10,7 @@ from time import perf_counter
 from delta.tables import DeltaTable
 from pyspark.sql import Window, functions as F
 
-from src.common.features import compute_connection_features
+from src.common.features import MAX_METAR_AGE_MIN, compute_connection_features
 from src.common.schemas import CONNECTION_FEATURES_SCHEMA, GOLD_CONNECTION_FEATURES_SCHEMA, GOLD_PARTITION_COLUMNS
 from src.lakehouse.bronze import spark_session
 from src.ml.split import add_split_column
@@ -129,8 +128,8 @@ def main():
     if any(t.utcoffset() != timezone.utc.utcoffset(t) for t in args.coverage_at):
         parser.error("--coverage-at requires an explicit UTC offset")
     age = args.max_metar_age_min
-    if not args.coverage_only and (age is None or not isfinite(age) or age < 0):
-        parser.error("a Gold build requires a finite non-negative --max-metar-age-min agreed with B")
+    if not args.coverage_only and age != MAX_METAR_AGE_MIN:
+        parser.error(f"Gold V1 requires --max-metar-age-min {MAX_METAR_AGE_MIN}")
     spark = spark_session(args.spark_memory)
     spark.conf.set("spark.sql.shuffle.partitions", "96")
     try:
