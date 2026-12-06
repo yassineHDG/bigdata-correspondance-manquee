@@ -13,6 +13,8 @@ _WEATHER_GROUP = (
     r"^(\+|-|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)*"
     r"(DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)*$"
 )
+_HEADER = r"^((METAR|SPECI)\s)?[A-Z][A-Z0-9]{3}\s[0-9]{6}Z(\s|$)"
+_WIND_GROUP = r"(^|\s)([0-9]{3}|VRB)[0-9]{2,3}(G[0-9]{2,3})?(KT|MPS)(\s|$)"
 
 
 def compute_connection_features(
@@ -128,10 +130,13 @@ def _thunder(report):
 
     IEM reports wxcodes as M both when the field is missing and when no weather
     is present, so the raw body before RMK is the only way to tell 0 from null.
+    A NIL report or an unreadable body gives null, never 0.
     """
     body = F.trim(F.split(F.coalesce(report.getField("metar"), F.lit("")), r"\sRMK(\s|$)").getItem(0))
     groups = F.filter(F.split(body, r"\s+"), lambda g: g.rlike(_WEATHER_GROUP) & (F.length(g) >= 2))
-    return F.when(body == "", F.lit(None)).otherwise(F.exists(groups, lambda g: g.contains("TS")).cast("int"))
+    # A usable body has the station and time header and a wind group, and is not a NIL report.
+    readable = body.rlike(_HEADER) & body.rlike(_WIND_GROUP) & ~body.rlike(r"(^|\s)NIL(\s|$)")
+    return F.when(readable, F.exists(groups, lambda g: g.contains("TS")).cast("int"))
 
 
 def _weather(side, report, decision, max_age):

@@ -102,6 +102,13 @@ def test_schedule_features_and_rotation(spark):
 
 @pytest.mark.parametrize("metar, sknt, vsby, thunder", [
     ("KATL 101552Z 18008KT 10SM FEW040 30/20 A3001", "8.00", "10.00", 0),
+    # Real Bronze ATL rows quoted in the review of PR #28 (wxcodes -TSRA BR, then M).
+    ("KATL 090703Z COR 10015G25KT 6SM -TSRA BR OVC005CB 06/04 A2986 RMK AO2 PRESFR TSB00 OCNL LTGICCG "
+     "VC NW TS VC NW MOV NE P0001 T00610044", "8.00", "10.00", 1),
+    ("KATL 012052Z 32015G21KT 10SM CLR 09/M03 A3013 RMK AO2 SLP208 T00891028 53002", "8.00", "10.00", 0),
+    # Regression: a NIL report or an unreadable body is unusable, not "no thunder".
+    ("KATL 101552Z NIL", "M", "M", None),
+    ("unparseable report", "8.00", "10.00", None),
     ("KATL 101552Z 18008KT 3SM -TSRA BR BKN020CB 25/22 A2995", "8.00", "3.00", 1),
     ("KATL 101552Z 18008KT 10SM VCTS SCT030CB 30/20 A3001", "8.00", "10.00", 1),
     ("KATL 101552Z 18008KT 10SM +TSRAGR OVC010CB 20/18 A2990", "8.00", "10.00", 1),
@@ -116,7 +123,7 @@ def test_weather_codes_and_missing_values(spark, metar, sknt, vsby, thunder):
     out = flight("O", "ATL", "LGA", utc(10, 19, 30), utc(10, 21))
     row = run(spark, [connection("C", inbound, out)], [inbound, out])["C"]
     wind = None if sknt == "M" else 8.0
-    vis = None if vsby == "" else float(vsby)
+    vis = None if vsby in ("", "M") else float(vsby)
     for side in ("origin", "hub"):
         assert row[f"{side}_wx_age_min"] == 8.0
         assert (row[f"{side}_wx_wind_kt"], row[f"{side}_wx_visibility_mi"], row[f"{side}_wx_thunder"]) == (wind, vis, thunder)
