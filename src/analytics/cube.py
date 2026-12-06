@@ -17,8 +17,10 @@ from time import perf_counter
 
 from pyspark.sql import functions as F
 
+from src.ml.config import SPLIT_MONTHS
+
 QUERIES_FILE = Path(__file__).with_name("cube_queries.sql")
-SPLITS = ("train", "valid", "test")
+SPLITS = tuple(SPLIT_MONTHS)
 _NAME = re.compile(r"^-- name: ([a-z0-9_]+)\s*$", re.MULTILINE)
 
 
@@ -45,7 +47,11 @@ def run_cube(gold, splits=("train",), queries=None):
     unknown = set(splits) - set(SPLITS)
     if not splits or unknown:
         raise ValueError(f"splits must be a non-empty subset of {SPLITS}, got {splits}")
-    gold.where(F.col("split").isin(list(splits))).createOrReplaceTempView("gold")
+    # Gold has no Delta statistics on `split`: the predicate on the `month`
+    # partition column lets the scan skip the files of the other months.
+    months = sorted({m for part in splits for m in SPLIT_MONTHS[part]})
+    selected = gold.where(F.col("month").isin(months) & F.col("split").isin(list(splits)))
+    selected.createOrReplaceTempView("gold")
     spark = gold.sparkSession
     return {name: spark.sql(sql) for name, sql in (queries or load_queries()).items()}
 

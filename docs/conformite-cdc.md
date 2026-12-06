@@ -282,7 +282,10 @@ l’échantillon Gold ATL de novembre, le calcul par paire donne 433/5 000
 (8,66 %), contre 4/50 (8,00 %) en vols entrants distincts.
 
 Par défaut, le cube lit seulement le split `train`, pour que l’analyse ne
-regarde jamais les mois de test. L’option `--splits train,valid,test`
+regarde jamais les mois de test. Le filtre porte à la fois sur la colonne `split`
+et sur les mois de partition de `SPLIT_MONTHS` (`src/ml/config.py`) : Gold
+n’a pas de statistiques Delta pour `split`, seul le prédicat sur `month`
+permet d’ignorer les fichiers des autres mois au scan. L’option `--splits train,valid,test`
 produit les agrégats de l’année entière pour les tableaux de bord de C.
 
 ```bash

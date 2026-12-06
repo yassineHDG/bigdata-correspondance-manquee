@@ -1,6 +1,7 @@
 """Cube queries on a hand-written Gold fixture (not project data)."""
 
 from datetime import datetime
+import re
 
 import pytest
 
@@ -97,3 +98,18 @@ def test_write_cube_refuses_existing_output(gold, tmp_path):
     assert (out / "manifest.json").exists() and (out / "risk_cube").is_dir()
     with pytest.raises(FileExistsError):
         write_cube(gold, out, ("train",))
+
+
+def test_split_filter_prunes_month_partitions(gold, tmp_path):
+    # Gold has no file statistics on `split`: only the `month` predicate can skip files.
+    path = str(tmp_path / "gold")
+    gold.write.partitionBy("month").parquet(path)
+    partitioned = gold.sparkSession.read.parquet(path)
+    partitioned.sparkSession.conf.set("spark.sql.maxMetadataStringLength", "10000")
+    cube = run_cube(partitioned)
+    plan = partitioned.sparkSession.table("gold")._jdf.queryExecution().executedPlan().toString()
+    scan = next(line for line in plan.splitlines() if "FileScan" in line)
+    assert re.search(r"PartitionFilters: \[month#\d+ IN \(1,2,3,4,5,6,7,8,9\)\]", scan)
+    assert cube["risk_cube"].where("grain = 'all'").first().pairs == 6
+    totals = run_cube(partitioned, ("train", "valid", "test"))["risk_cube"]
+    assert totals.where("grain = 'all'").first().pairs == 8
