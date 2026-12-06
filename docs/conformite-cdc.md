@@ -164,3 +164,83 @@ Les taux horaires ont été mesurés en rejouant la jointure sur les
 2 337 474 vols Silver 2024 et les observations Bronze, avec le même
 contrôle Great Expectations que dans le build ci-dessus. Le contrôle
 a vérifié l’ensemble des vols et relevé zéro association invalide.
+
+## Phase 3 — adaptateur batch Gold, partie A
+
+L’adaptateur projette les colonnes de Silver, construit les faits historiques
+et appelle `compute_connection_features` selon le [contrat d’interface](interface-features.md).
+Il joint ensuite les cibles Silver et écrit `data/gold/ml_connection_features`
+en Delta, partitionnée par année et mois UTC de `T`, puis par hub. Le split
+reprend le calendrier du contrat ML. Les lectures et écritures gardent la
+mémoire Spark bornée. Une sortie Gold existante bloque une nouvelle écriture.
+
+### Disponibilité des statuts d’annulation
+
+La règle V1 date `cancellation_status` à `crs_arr_ts_utc + 24 h` pour tout
+statut connu. Il s’agit d’une convention, car Silver ne date pas la publication
+du statut. Les départs et les retards d’arrivée sont disponibles à leurs
+instants réels dans ce rejeu. L’affectation finale BTS sert de référence pour
+la rotation en V1. Elle peut refléter une réaffectation connue après `T`, ce
+qui doit être documenté côté ML. Le test de l’arrivée réelle de `P` avant `T`,
+DepDel15, les codes TS/VCTS et le traitement des valeurs METAR relèvent du
+module de B. L’adaptateur transmet les faits et les rapports d’origine.
+
+```bash
+python -B -m src.lakehouse.gold --spark-memory 2g --coverage-only \
+  --coverage-at 2024-09-30T12:00:00Z --coverage-at 2024-10-01T12:00:00Z \
+  --coverage-at 2024-11-01T12:00:00Z
+```
+
+`data/gold/cancellation-coverage.json` compte les statuts datables de Silver.
+Pour chaque `T` de contrôle, il rapporte aussi la couverture par route dans
+les 30 dates civiles complètes avant `T` dans le fuseau de l’aéroport de départ. Le numérateur
+compte les statuts disponibles strictement avant `T`. Le dénominateur compte
+tous les vols Silver de la route dans la fenêtre. Ces points de contrôle
+évaluent la disponibilité des statuts en amont du taux de vols annulés.
+
+Sur la copie Silver 2024 sous WSL, les 2 337 474 vols ont un statut datable
+selon cette convention. L’audit a duré 49,19 s avec une mémoire Spark bornée
+à 2 Go. Voici les résultats agrégés pour les routes au départ des 12 hubs.
+
+| T de contrôle (UTC) | Statuts disponibles / vols dans la fenêtre | Couverture |
+| --- | ---: | ---: |
+| 30 septembre 2024 à 12 h | 111 443 / 115 572 | 96,43 % |
+| 1er octobre 2024 à 12 h | 112 309 / 116 385 | 96,50 % |
+| 1er novembre 2024 à 12 h | 116 364 / 119 783 | 97,15 % |
+
+La mesure porte sur trois fenêtres proches des découpages temporels.
+
+Le module partagé a été intégré par la PR #28. La commande suivante produit
+Gold avec le seuil V1 de 90 minutes.
+
+```bash
+python -B -m src.lakehouse.gold --data-dir data --spark-memory 2g --coverage-at 2024-09-30T12:00:00Z --coverage-at 2024-10-01T12:00:00Z --coverage-at 2024-11-01T12:00:00Z --max-metar-age-min 90.0
+```
+
+Le contrôle de couverture s’exécute avant l’écriture. Les cibles sont
+ajoutées après l’appel du module.
+
+### Parité et échantillon pour C
+
+Sur un même échantillon figé, chaque parcours exportera un répertoire
+`features/` en Parquet et un `manifest.json` contenant `fixture_id`,
+`max_metar_age_min` et `schema_version`. Placer ces livrables sous `batch/`
+et `streaming/` dans `data/parity/`, puis lancer
+`VOLS_PARITY_DIR=data/parity python -m pytest tests/test_parity.py`. Le test
+exige les mêmes clés uniques, colonnes, types et valeurs, y compris les valeurs
+nulles. La vérification complète attend les sorties batch et streaming du
+même échantillon figé.
+
+L’export suivant sera utilisable avec une table Gold validée. Il fige la
+version Delta, sélectionne une partition et prend les premières clés dans
+l’ordre de `connection_id`. Cet extrait est destiné aux tableaux de bord de C.
+
+```bash
+python -B -m src.lakehouse.gold_sample --year "$YEAR" --month "$MONTH" \
+  --hub "$HUB" --rows "$ROWS" --spark-memory 2g
+```
+
+`data/sample-gold/` contient `ml_connection_features/`, `aggregates/`
+(paires, labellisées et ratées regroupées par partition et split) et
+`manifest.json`. Le gel définitif dépend d’une table Gold validée. Les sorties
+et les échantillons sont sous `data/`, ignoré par Git.
