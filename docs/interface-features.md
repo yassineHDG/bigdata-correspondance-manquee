@@ -115,6 +115,53 @@ La congestion citée au CDC §3.4 reste soumise à la même règle de calcul par
 pour les agrégats. La liste blanche actuelle ne définit pas de feature de
 congestion ni sa formule. [Liste blanche][allow], [revue de B][review], [CDC v2][cdc].
 
+## Mise en œuvre de B (lot #26)
+
+`src/common/features.py` applique les décisions de la [revue de B][review25].
+La signature et `CONNECTION_FEATURES_SCHEMA` restent ceux du lot #25.
+
+- **Point-in-time.** `T = in_crs_dep_ts_utc`. La session Spark doit être en
+  UTC, sinon la fonction s’arrête. `prev_leg_arrived` vaut `1` seulement si
+  l’arrivée réelle de `P` est strictement antérieure à `T`.
+- **Historiques sur 30 jours.** Un fait compte si son vol est prévu sur l’une
+  des 30 dates civiles avant la date `D` de `T` et s’il est disponible
+  strictement avant `T`. Le calcul additionne la somme glissante sur 30 jours,
+  retire les faits devenus disponibles le jour `D` ou après, puis ajoute ceux
+  du jour `D` antérieurs à `T`. Chaque terme est exact, sans jointure par plage
+  pour chacune des paires. Le test `test_history_matches_a_naive_reference`
+  compare ce calcul à un comptage direct sur 300 vols aléatoires.
+- **Versions des faits.** `history_facts` doit contenir une seule version par
+  vol et par type de fait. Une version en double arrête le calcul, au lieu
+  d’être départagée silencieusement.
+- **Départ en retard.** Départ réel moins départ prévu d’au moins 15 min
+  (`DepDel15`).
+- **Annulations.** La fonction lit `available_at_utc` tel que l’adaptateur le
+  fournit (`crs_arr_ts_utc + 24 h` en V1). Les statuts inconnus restent hors du
+  dénominateur. Les couvertures publiées par A (111 443 / 115 572,
+  112 309 / 116 385 et 116 364 / 119 783) donnent bien 96,43 %, 96,50 % et
+  97,15 %.
+- **Orage.** IEM écrit `M` dans `wxcodes` aussi bien pour une valeur manquante
+  que pour l’absence de phénomène. La fonction lit donc les groupes de temps
+  présent du texte METAR, avant `RMK`. Elle renvoie `1` si un groupe contient
+  `TS` (`-TSRA`, `TSRA`, `+TSRA`, `VCTS`…), `0` si le texte est lisible sans
+  `TS`, et null si le texte manque.
+- **Vent et visibilité.** Une valeur numérique est convertie en double. `M`
+  ou une valeur vide donne null.
+- **Seuil d’ancienneté.** `max_metar_age_min` reste un paramètre obligatoire,
+  sans valeur par défaut. Au-delà du seuil, le vent, la visibilité et l’orage
+  sont nuls. L’âge est conservé. À la borne, le rapport reste utilisable. Le
+  seuil sera fixé après la mesure produite par
+  `python -B -m src.ml.metar_age --data-dir data --spark-memory 2g`, qui écrit
+  `data/gold/metar-age.json` (quantiles et part des rapports plus anciens que
+  60, 90, 120, 180 et 360 min).
+- **Limite : affectation de l’avion.** BTS ne publie que l’affectation finale
+  (`Tail_Number`). La V1 l’accepte comme connue à `T`. Un changement d’avion
+  décidé à cause d’un retard peut donc refléter l’issue. Seule la condition sur
+  l’arrivée réelle de `P` est vérifiée au moment de `T`. Cette limite sera
+  rappelée dans le chapitre ML.
+
+[review25]: https://github.com/yassineHDG/bigdata-correspondance-manquee/pull/25#pullrequestreview-6206784927
+
 ## `gold.ml_connection_features`
 
 `GOLD_CONNECTION_FEATURES_SCHEMA` déclare la version 1 proposée. Une ligne
