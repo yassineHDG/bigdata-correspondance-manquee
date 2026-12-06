@@ -12,8 +12,17 @@
 --   missed_rate         missed_pairs / labelled_pairs (paires non labellisées exclues)
 --   in_arr_delay_mean   retard moyen à l'arrivée du vol entrant, en minutes
 --   in_arr_delay_p90    90e centile de ce retard (approximation Spark)
---   in_late15_rate      part des vols entrants arrivés avec 15 min de retard ou plus
+--   in_late15_rate      part des paires dont le vol entrant arrive avec 15 min de
+--                       retard ou plus ; dénominateur : paires dont le retard
+--                       entrant est renseigné
 --   layover_margin_mean marge moyenne (escale prévue moins MCT), en minutes
+--
+-- Toutes les mesures sont pondérées par paire, pas par vol entrant distinct :
+-- un vol entrant qui alimente plusieurs paires compte une fois par paire.
+-- in_arr_delay_mean, in_arr_delay_p90 et in_late15_rate décrivent donc le
+-- retard subi par les correspondances, pas la ponctualité des vols entrants
+-- (exemple de relecture, ATL novembre : 433/5 000 paires, 8,66 %, contre
+-- 4/50 vols entrants distincts, 8,00 %).
 --
 -- `missed` et `in_arr_delay_min` sont des issues observées : le cube les
 -- décrit, ils restent en liste noire comme features du modèle.
@@ -39,6 +48,7 @@ SELECT
   count(missed) AS labelled_pairs,
   coalesce(sum(missed), 0) AS missed_pairs,
   avg(missed) AS missed_rate,
+  -- Retard entrant pondéré par paire (voir l'en-tête), pas par vol entrant distinct.
   avg(in_arr_delay_min) AS in_arr_delay_mean,
   percentile_approx(in_arr_delay_min, 0.9) AS in_arr_delay_p90,
   avg(CASE WHEN in_arr_delay_min >= 15 THEN 1D
@@ -66,6 +76,7 @@ SELECT
   count(missed) AS labelled_pairs,
   coalesce(sum(missed), 0) AS missed_pairs,
   avg(missed) AS missed_rate,
+  -- Retard entrant pondéré par paire (voir l'en-tête), pas par vol entrant distinct.
   avg(in_arr_delay_min) AS in_arr_delay_mean,
   percentile_approx(in_arr_delay_min, 0.9) AS in_arr_delay_p90,
   avg(CASE WHEN in_arr_delay_min >= 15 THEN 1D

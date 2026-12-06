@@ -268,9 +268,18 @@ hub avec cette heure. La colonne `grain` nomme le niveau d’agrégation.
 Chaque niveau compte les paires, les paires labellisées et les
 correspondances ratées. Il calcule aussi le taux de ratées sur les seules
 paires labellisées, le retard moyen et le 90e centile à l’arrivée du vol
-entrant, la part de ces vols arrivés avec au moins 15 min de retard et la
-marge moyenne. Le label et le retard réel restent en liste noire comme
-features : le cube décrit des issues observées, il n’alimente pas le modèle.
+entrant, la part des paires dont le vol entrant arrive avec au moins 15 min
+de retard et la marge moyenne. Le label et le retard réel restent en liste
+noire comme features : le cube décrit des issues observées, il n’alimente pas
+le modèle.
+
+Toutes ces mesures sont pondérées par paire, pas par vol entrant distinct :
+un vol entrant qui alimente plusieurs correspondances compte une fois par
+paire. Le dénominateur de `in_late15_rate` regroupe les paires dont le retard
+entrant est renseigné. Les mesures de retard décrivent donc le retard subi
+par les correspondances, pas la ponctualité des vols entrants. Sur
+l’échantillon Gold ATL de novembre, le calcul par paire donne 433/5 000
+(8,66 %), contre 4/50 (8,00 %) en vols entrants distincts.
 
 Par défaut, le cube lit seulement le split `train`, pour que l’analyse ne
 regarde jamais les mois de test. L’option `--splits train,valid,test`
