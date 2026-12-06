@@ -39,9 +39,9 @@ compute_connection_features(
   Les faits sont `arrival_delay` (valeur `arr_delay_min`), `departure`
   (instant réel `dep_ts_utc` dans `actual_at_utc`) et `cancellation_status`
   (valeur `0`/`1` connue). Un fait ne peut être disponible avant son événement.
-  Pour chaque vol et type de fait, prendre la dernière valeur connue
-  strictement avant `T`. Les entrées doivent résoudre les versions en doublon
-  à instant égal ou les signaler. Les vols historiques sont retrouvés par
+  Une seule version est admise par `(flight_id, fact)` : une version en
+  double arrête le calcul au lieu d’être départagée. Un fait ne compte que
+  s’il est disponible strictement avant `T`. Les vols historiques sont retrouvés par
   `flight_id` dans `flights`, sans répliquer une observation par paire.
 - `max_metar_age_min` est le seuil commun aux deux chemins. B le fixe au lot
   suivant après mesure de la distribution d’âge. L’API le demande explicitement.
@@ -92,15 +92,15 @@ Un agrégat sans observation admissible est nul, y compris au début du périmè
 | `prev_leg_arr_delay_min` | `P.arr_delay_min`, `prev_leg_arrived` | Retard réel de `P` si `prev_leg_arrived = 1`. Nul si le retard est absent ou la condition échoue. |
 | `sched_turnaround_min` | `T`, `P.crs_arr_ts_utc` | `T` moins l’arrivée prévue de `P` si le précédent est connu, nul sinon. |
 | `route_arr_delay_mean_30d` | Route orientée `(I.origin, I.dest)`, `arr_delay_min`, `arr_ts_utc` et fait `arrival_delay` | Somme des retards d’arrivée renseignés et connus, divisée par leur nombre sur cette route dans la fenêtre. |
-| `hub_hour_dep_delay_rate_30d` | `hub`, `O.crs_dep_ts_local`, départs historiques `.origin`, `.crs_dep_ts_local`, `.crs_dep_ts_utc` et fait `departure` | Parmi les départs réels connus au hub à la même heure locale **prévue** que `O`, nombre de départs en retard divisé par leur nombre. Convention V1 proposée pour B : départ réel moins départ prévu strictement positif. |
+| `hub_hour_dep_delay_rate_30d` | `hub`, `O.crs_dep_ts_local`, départs historiques `.origin`, `.crs_dep_ts_local`, `.crs_dep_ts_utc` et fait `departure` | Parmi les départs réels connus au hub à la même heure locale **prévue** que `O`, nombre de départs en retard divisé par leur nombre. Un départ est en retard si départ réel moins départ prévu est d’au moins 15 min (`DepDel15`). |
 | `route_cancel_rate_30d` | Route orientée `(O.origin, O.dest)`, `cancelled` et fait daté `cancellation_status` | Nombre de statuts `1` divisé par le nombre de vols de la route dont le statut est connu dans la fenêtre. Les statuts inconnus restent hors dénominateur. |
 | `origin_wx_wind_kt` | `I.origin_metar.sknt` | Vitesse numérique du vent en nœuds, si le rapport est utilisable. |
 | `origin_wx_visibility_mi` | `I.origin_metar.vsby` | Visibilité numérique en miles, si le rapport est utilisable. |
-| `origin_wx_thunder` | `I.origin_metar.wxcodes` | `1` si les codes météo valides signalent le phénomène `TS` à la station, `0` si les codes valides ne le signalent pas, nul si le rapport ou l’information est inutilisable. |
+| `origin_wx_thunder` | `I.origin_metar.metar` | Groupes de temps présent du texte METAR avant `RMK` : `1` si un groupe contient `TS` (`-TSRA`, `TSRA`, `+TSRA`, `VCTS` inclus), `0` si le rapport est lisible sans `TS`, nul si le rapport manque, est `NIL` ou illisible. `wxcodes` n’est pas utilisé, car IEM y écrit `M` aussi pour l’absence de phénomène. |
 | `origin_wx_age_min` | `I.origin_metar.observed_at_utc`, `T` | `(T − observed_at_utc)` en minutes si le rapport précède `T`, nul sinon. |
 | `hub_wx_wind_kt` | `I.hub_metar.sknt` | Même conversion du vent, appliquée au rapport du hub. |
 | `hub_wx_visibility_mi` | `I.hub_metar.vsby` | Même conversion de la visibilité, appliquée au rapport du hub. |
-| `hub_wx_thunder` | `I.hub_metar.wxcodes` | Même détection du phénomène `TS`, appliquée au rapport du hub. |
+| `hub_wx_thunder` | `I.hub_metar.metar` | Même lecture des groupes avant `RMK`, appliquée au rapport du hub. |
 | `hub_wx_age_min` | `I.hub_metar.observed_at_utc`, `T` | Même calcul d’âge, appliqué au rapport du hub. |
 
 Les champs météo utilisent le dernier rapport strictement avant `T`, à
@@ -144,7 +144,10 @@ La signature et `CONNECTION_FEATURES_SCHEMA` restent ceux du lot #25.
   que pour l’absence de phénomène. La fonction lit donc les groupes de temps
   présent du texte METAR, avant `RMK`. Elle renvoie `1` si un groupe contient
   `TS` (`-TSRA`, `TSRA`, `+TSRA`, `VCTS`…), `0` si le texte est lisible sans
-  `TS`, et null si le texte manque.
+  `TS`, et null si le texte manque, s’il s’agit d’un rapport `NIL` ou si le
+  corps est illisible (sans en-tête station et heure, ou sans groupe de vent).
+  A a confirmé sur Bronze ATL que `wxcodes` vaut `M` pour un rapport sans
+  phénomène (relecture de la #28).
 - **Vent et visibilité.** Une valeur numérique est convertie en double. `M`
   ou une valeur vide donne null.
 - **Seuil d’ancienneté.** `max_metar_age_min` reste un paramètre obligatoire,
