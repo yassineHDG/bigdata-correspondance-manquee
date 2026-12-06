@@ -6,7 +6,7 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 | --- | --- | --- |
 | Ingestion en flux | `src/ingestion/` | Topic Kafka et messages consommés pendant le rejeu |
 | Lakehouse et qualité | `src/lakehouse/`, `src/lakehouse/quality/` | Tables Delta interrogeables et rapport Great Expectations |
-| Analytics | `src/analytics/cube_queries.sql` | Requêtes Spark SQL sur Gold |
+| Analytics | `src/analytics/cube_queries.sql`, `src/analytics/cube.py` | Requêtes Spark SQL sur Gold, agrégats dans `data/gold/cube/` |
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |
 | MLOps | `src/orchestration/dags/`, MLflow | DAG visible et runs comparables |
 | Restitution | Superset, Grafana, `api/`, `frontend/` | Trois restitutions démontrables en direct |
@@ -255,3 +255,33 @@ python -B -m src.lakehouse.gold_sample --year "$YEAR" --month "$MONTH" \
 (paires, labellisées et ratées regroupées par partition et split) et
 `manifest.json`. Le gel définitif dépend d’une table Gold validée. Les sorties
 et les échantillons sont sous `data/`, ignoré par Git.
+
+## Phase 3 — cube analytique Spark SQL, partie B
+
+Les requêtes versionnées sont dans `src/analytics/cube_queries.sql`.
+`risk_cube` agrège Gold par `GROUPING SETS` : total, hub, compagnie du vol
+entrant, hub et compagnie, route entrante (`in_origin` vers `hub`), route
+sortante (`hub` vers `out_dest`), heure locale de départ du vol sortant, et
+hub avec cette heure. La colonne `grain` nomme le niveau d’agrégation.
+`monthly_hub` suit chaque mois UTC de `T`, seul et par hub.
+
+Chaque niveau compte les paires, les paires labellisées et les
+correspondances ratées. Il calcule aussi le taux de ratées sur les seules
+paires labellisées, le retard moyen et le 90e centile à l’arrivée du vol
+entrant, la part de ces vols arrivés avec au moins 15 min de retard et la
+marge moyenne. Le label et le retard réel restent en liste noire comme
+features : le cube décrit des issues observées, il n’alimente pas le modèle.
+
+Par défaut, le cube lit seulement le split `train`, pour que l’analyse ne
+regarde jamais les mois de test. L’option `--splits train,valid,test`
+produit les agrégats de l’année entière pour les tableaux de bord de C.
+
+```bash
+python -B -m src.analytics.cube --data-dir data --spark-memory 2g
+python -B -m src.analytics.cube --data-dir data --spark-memory 2g --splits train,valid,test
+```
+
+La commande fige la version Delta de Gold et écrit chaque requête en Parquet
+sous `data/gold/cube/<splits>/<requête>/`, avec un `manifest.json` qui donne
+la version Delta, les splits et le nombre de lignes par requête. Une sortie
+existante bloque une nouvelle écriture.
