@@ -31,6 +31,8 @@ NUMERIC_FEATURES = [
     "hub_wx_wind_kt",
     "hub_wx_visibility_mi",
     "hub_wx_thunder",
+    "origin_wx_age_min",
+    "hub_wx_age_min",
 ]
 
 FEATURE_COLUMNS = CATEGORICAL_FEATURES + NUMERIC_FEATURES

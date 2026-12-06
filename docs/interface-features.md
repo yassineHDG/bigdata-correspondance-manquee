@@ -39,12 +39,13 @@ compute_connection_features(
   Les faits sont `arrival_delay` (valeur `arr_delay_min`), `departure`
   (instant réel `dep_ts_utc` dans `actual_at_utc`) et `cancellation_status`
   (valeur `0`/`1` connue). Un fait ne peut être disponible avant son événement.
-  Pour chaque vol et type de fait, prendre la dernière valeur connue
-  strictement avant `T`. Les entrées doivent résoudre les versions en doublon
-  à instant égal ou les signaler. Les vols historiques sont retrouvés par
+  Une seule version est admise par `(flight_id, fact)` : une version en
+  double arrête le calcul au lieu d’être départagée. Un fait ne compte que
+  s’il est disponible strictement avant `T`. Les vols historiques sont retrouvés par
   `flight_id` dans `flights`, sans répliquer une observation par paire.
-- `max_metar_age_min` est le seuil commun aux deux chemins. B le fixe au lot
-  suivant après mesure de la distribution d’âge. L’API le demande explicitement.
+- `max_metar_age_min` est le seuil commun aux deux chemins. B l’a fixé à
+  **90 min** (`MAX_METAR_AGE_MIN`), après mesure de la distribution d’âge sur
+  Silver 2024. L’API le demande explicitement.
   Elle renvoie `CONNECTION_FEATURES_SCHEMA`, une ligne par `connection_id`.
   Les adaptateurs fournissent les entrées et les instants de disponibilité.
   Toutes les formules appartiennent à la fonction commune.
@@ -92,15 +93,15 @@ Un agrégat sans observation admissible est nul, y compris au début du périmè
 | `prev_leg_arr_delay_min` | `P.arr_delay_min`, `prev_leg_arrived` | Retard réel de `P` si `prev_leg_arrived = 1`. Nul si le retard est absent ou la condition échoue. |
 | `sched_turnaround_min` | `T`, `P.crs_arr_ts_utc` | `T` moins l’arrivée prévue de `P` si le précédent est connu, nul sinon. |
 | `route_arr_delay_mean_30d` | Route orientée `(I.origin, I.dest)`, `arr_delay_min`, `arr_ts_utc` et fait `arrival_delay` | Somme des retards d’arrivée renseignés et connus, divisée par leur nombre sur cette route dans la fenêtre. |
-| `hub_hour_dep_delay_rate_30d` | `hub`, `O.crs_dep_ts_local`, départs historiques `.origin`, `.crs_dep_ts_local`, `.crs_dep_ts_utc` et fait `departure` | Parmi les départs réels connus au hub à la même heure locale **prévue** que `O`, nombre de départs en retard divisé par leur nombre. Convention V1 proposée pour B : départ réel moins départ prévu strictement positif. |
+| `hub_hour_dep_delay_rate_30d` | `hub`, `O.crs_dep_ts_local`, départs historiques `.origin`, `.crs_dep_ts_local`, `.crs_dep_ts_utc` et fait `departure` | Parmi les départs réels connus au hub à la même heure locale **prévue** que `O`, nombre de départs en retard divisé par leur nombre. Un départ est en retard si départ réel moins départ prévu est d’au moins 15 min (`DepDel15`). |
 | `route_cancel_rate_30d` | Route orientée `(O.origin, O.dest)`, `cancelled` et fait daté `cancellation_status` | Nombre de statuts `1` divisé par le nombre de vols de la route dont le statut est connu dans la fenêtre. Les statuts inconnus restent hors dénominateur. |
 | `origin_wx_wind_kt` | `I.origin_metar.sknt` | Vitesse numérique du vent en nœuds, si le rapport est utilisable. |
 | `origin_wx_visibility_mi` | `I.origin_metar.vsby` | Visibilité numérique en miles, si le rapport est utilisable. |
-| `origin_wx_thunder` | `I.origin_metar.wxcodes` | `1` si les codes météo valides signalent le phénomène `TS` à la station, `0` si les codes valides ne le signalent pas, nul si le rapport ou l’information est inutilisable. |
+| `origin_wx_thunder` | `I.origin_metar.metar` | Groupes de temps présent du texte METAR avant `RMK` : `1` si un groupe contient `TS` (`-TSRA`, `TSRA`, `+TSRA`, `VCTS` inclus), `0` si le rapport est lisible sans `TS`, nul si le rapport manque, est `NIL` ou illisible. `wxcodes` n’est pas utilisé, car IEM y écrit `M` aussi pour l’absence de phénomène. |
 | `origin_wx_age_min` | `I.origin_metar.observed_at_utc`, `T` | `(T − observed_at_utc)` en minutes si le rapport précède `T`, nul sinon. |
 | `hub_wx_wind_kt` | `I.hub_metar.sknt` | Même conversion du vent, appliquée au rapport du hub. |
 | `hub_wx_visibility_mi` | `I.hub_metar.vsby` | Même conversion de la visibilité, appliquée au rapport du hub. |
-| `hub_wx_thunder` | `I.hub_metar.wxcodes` | Même détection du phénomène `TS`, appliquée au rapport du hub. |
+| `hub_wx_thunder` | `I.hub_metar.metar` | Même lecture des groupes avant `RMK`, appliquée au rapport du hub. |
 | `hub_wx_age_min` | `I.hub_metar.observed_at_utc`, `T` | Même calcul d’âge, appliqué au rapport du hub. |
 
 Les champs météo utilisent le dernier rapport strictement avant `T`, à
@@ -114,6 +115,68 @@ mettre à jour la liste blanche et ses contrôles dans le lot d’implémentatio
 La congestion citée au CDC §3.4 reste soumise à la même règle de calcul partagé
 pour les agrégats. La liste blanche actuelle ne définit pas de feature de
 congestion ni sa formule. [Liste blanche][allow], [revue de B][review], [CDC v2][cdc].
+
+## Mise en œuvre de B (lot #26)
+
+`src/common/features.py` applique les décisions de la [revue de B][review25].
+La signature et `CONNECTION_FEATURES_SCHEMA` restent ceux du lot #25.
+
+- **Point-in-time.** `T = in_crs_dep_ts_utc`. La session Spark doit être en
+  UTC, sinon la fonction s’arrête. `prev_leg_arrived` vaut `1` seulement si
+  l’arrivée réelle de `P` est strictement antérieure à `T`.
+- **Historiques sur 30 jours.** Un fait compte si son vol est prévu sur l’une
+  des 30 dates civiles avant la date `D` de `T` et s’il est disponible
+  strictement avant `T`. Le calcul additionne la somme glissante sur 30 jours,
+  retire les faits devenus disponibles le jour `D` ou après, puis ajoute ceux
+  du jour `D` antérieurs à `T`. Chaque terme est exact, sans jointure par plage
+  pour chacune des paires. Le test `test_history_matches_a_naive_reference`
+  compare ce calcul à un comptage direct sur 300 vols aléatoires.
+- **Versions des faits.** `history_facts` doit contenir une seule version par
+  vol et par type de fait. Une version en double arrête le calcul, au lieu
+  d’être départagée silencieusement.
+- **Départ en retard.** Départ réel moins départ prévu d’au moins 15 min
+  (`DepDel15`).
+- **Annulations.** La fonction lit `available_at_utc` tel que l’adaptateur le
+  fournit (`crs_arr_ts_utc + 24 h` en V1). Les statuts inconnus restent hors du
+  dénominateur. Les couvertures publiées par A (111 443 / 115 572,
+  112 309 / 116 385 et 116 364 / 119 783) donnent bien 96,43 %, 96,50 % et
+  97,15 %.
+- **Orage.** IEM écrit `M` dans `wxcodes` aussi bien pour une valeur manquante
+  que pour l’absence de phénomène. La fonction lit donc les groupes de temps
+  présent du texte METAR, avant `RMK`. Elle renvoie `1` si un groupe contient
+  `TS` (`-TSRA`, `TSRA`, `+TSRA`, `VCTS`…), `0` si le texte est lisible sans
+  `TS`, et null si le texte manque, s’il s’agit d’un rapport `NIL` ou si le
+  corps est illisible (sans en-tête station et heure, ou sans groupe de vent).
+  A a confirmé sur Bronze ATL que `wxcodes` vaut `M` pour un rapport sans
+  phénomène (relecture de la #28).
+- **Vent et visibilité.** Une valeur numérique est convertie en double. `M`
+  ou une valeur vide donne null.
+- **Seuil d’ancienneté.** `max_metar_age_min` reste un paramètre obligatoire,
+  sans valeur par défaut. Au-delà du seuil, le vent, la visibilité et l’orage
+  sont nuls. L’âge est conservé. À la borne, le rapport reste utilisable.
+  Le seuil retenu est **90 min** (`MAX_METAR_AGE_MIN` dans
+  `src/common/features.py`), à passer tel quel au batch et au streaming.
+  Les rapports METAR de routine sont horaires : 90 min tolère un rapport
+  manquant sans utiliser une observation de plus d’une heure et demie, et
+  n’écarte que 0,12 % des rapports à l’origine et 0,048 % au hub.
+
+  Mesure de A sur Silver 2024 (`python -B -m src.ml.metar_age --data-dir data
+  --spark-memory 2g`, 40,94 s avec 2 Go), sur 1 395 411 vols entrants, tous
+  avec un rapport de chaque côté :
+
+  | Côté | p50 | p90 | p95 | p99 | p99,9 | max | > 60 min | > 90 min | > 120 min | > 180 min | > 360 min |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Origine | 24 | 52 | 56 | 59 | 108 | 17 675 | 2 395 (0,1716 %) | 1 674 (0,12 %) | 1 195 (0,0856 %) | 872 (0,0625 %) | 424 (0,0304 %) |
+  | Hub | 24 | 52 | 57 | 59 | 60 | 603 | 972 (0,0697 %) | 667 (0,0478 %) | 450 (0,0322 %) | 225 (0,0161 %) | 96 (0,0069 %) |
+
+  Âges en minutes, minimum 1 min des deux côtés.
+- **Limite : affectation de l’avion.** BTS ne publie que l’affectation finale
+  (`Tail_Number`). La V1 l’accepte comme connue à `T`. Un changement d’avion
+  décidé à cause d’un retard peut donc refléter l’issue. Seule la condition sur
+  l’arrivée réelle de `P` est vérifiée au moment de `T`. Cette limite sera
+  rappelée dans le chapitre ML.
+
+[review25]: https://github.com/yassineHDG/bigdata-correspondance-manquee/pull/25#pullrequestreview-6206784927
 
 ## `gold.ml_connection_features`
 
