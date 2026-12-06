@@ -220,6 +220,17 @@ python -B -m src.lakehouse.gold --data-dir data --spark-memory 2g --coverage-at 
 Le contrôle de couverture s’exécute avant l’écriture. Les cibles sont
 ajoutées après l’appel du module.
 
+Le périmètre Gold retient les correspondances dont le départ prévu de
+l’entrant (`T`) est en 2024 UTC. Sur les **91 716 902** paires Silver,
+**91 714 847** sont retenues et **2 055** sont exclues. Ces dernières ont
+un `T` le 1er janvier 2025 en UTC. Le contrat ML définit l’entraînement
+de janvier à septembre 2024, la validation en octobre et le test en
+novembre et décembre. Un split fondé sur le seul numéro du mois placerait
+ces paires de janvier 2025 dans l’entraînement après la période de test.
+Le build journalise les trois comptes avant le calcul et publie la table
+Delta uniquement après avoir vérifié que le nombre de lignes écrites
+correspond au nombre retenu.
+
 ### Parité et échantillon pour C
 
 Sur un même échantillon figé, chaque parcours exportera un répertoire

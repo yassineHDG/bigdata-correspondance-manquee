@@ -25,6 +25,7 @@ FLIGHT_COLUMNS = (
     "prev_flight_id", "origin_metar", "hub_metar",
 )
 TARGET_COLUMNS = ("missed", "in_arr_delay_min")
+GOLD_YEAR = 2024
 
 
 def cancellation_status(flights):
@@ -70,6 +71,15 @@ def cancellation_coverage(flights, cancellations, decisions):
     return {**inventory, "decisions_utc": [t.isoformat() for t in decisions], "routes": [row.asDict() for row in rows.collect()]}
 
 
+def select_gold_pairs(pairs):
+    """Scope connections to the V1 decision year in the UTC Spark session."""
+    in_scope = F.year("in_crs_dep_ts_utc") == GOLD_YEAR
+    counts = pairs.agg(F.count("*").alias("total"), F.count(F.when(in_scope, 1)).alias("retained")).first()
+    print(f"Gold UTC {GOLD_YEAR} scope: {counts.total} Silver pairs, {counts.retained} retained, "
+          f"{counts.total - counts.retained} excluded", flush=True)
+    return pairs.where(in_scope), counts.retained
+
+
 def assemble_gold(pairs, features):
     """Join batch targets after feature computation and enforce one row per pair."""
     schema = {field.name: field.dataType for field in CONNECTION_FEATURES_SCHEMA}
@@ -79,7 +89,7 @@ def assemble_gold(pairs, features):
     joined = targets.join(features.alias("features"), "connection_id", "full")
     valid = (F.col("pairs.hub") == F.col("features.hub")) & (
         F.col("pairs.in_crs_dep_ts_utc") == F.col("features.in_crs_dep_ts_utc")
-    ) & (F.year("features.in_crs_dep_ts_utc") == 2024) & (F.count("*").over(Window.partitionBy("connection_id")) == 1)
+    ) & (F.year("features.in_crs_dep_ts_utc") == GOLD_YEAR) & (F.count("*").over(Window.partitionBy("connection_id")) == 1)
     frame = joined.select(
         F.when(valid, F.col("connection_id")).otherwise(
             F.raise_error(F.concat(F.lit("Invalid or unmatched Gold connection: "), F.coalesce("connection_id", F.lit("null"))))
@@ -105,6 +115,7 @@ def build(spark, data_dir, decisions, max_metar_age_min, coverage_only):
     if coverage_only:
         return
     pairs = spark.read.format("delta").load(str(data_dir / "silver/connections")).select(*PAIR_COLUMNS, *TARGET_COLUMNS)
+    pairs, expected_rows = select_gold_pairs(pairs)
     features = compute_connection_features(
         pairs.select(*PAIR_COLUMNS), flights.select(*FLIGHT_COLUMNS), history_facts(flights, cancellations),
         max_metar_age_min=max_metar_age_min,
@@ -113,8 +124,11 @@ def build(spark, data_dir, decisions, max_metar_age_min, coverage_only):
         staging = Path(directory) / output.name
         assemble_gold(pairs, features).write.format("delta").partitionBy(*GOLD_PARTITION_COLUMNS).save(str(staging))
         metrics = DeltaTable.forPath(spark, str(staging)).history(1).first().operationMetrics
+        written = int(metrics["numOutputRows"])
+        if written != expected_rows:
+            raise RuntimeError(f"Gold row count mismatch: expected {expected_rows}, wrote {written}")
         staging.rename(output)
-    print(f"Gold rows written: {metrics['numOutputRows']} in {perf_counter() - start:.2f} s", flush=True)
+    print(f"Gold rows written: {written} in {perf_counter() - start:.2f} s", flush=True)
 
 
 def main():
