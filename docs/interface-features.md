@@ -43,8 +43,9 @@ compute_connection_features(
   double arrête le calcul au lieu d’être départagée. Un fait ne compte que
   s’il est disponible strictement avant `T`. Les vols historiques sont retrouvés par
   `flight_id` dans `flights`, sans répliquer une observation par paire.
-- `max_metar_age_min` est le seuil commun aux deux chemins. B le fixe au lot
-  suivant après mesure de la distribution d’âge. L’API le demande explicitement.
+- `max_metar_age_min` est le seuil commun aux deux chemins. B l’a fixé à
+  **90 min** (`MAX_METAR_AGE_MIN`), après mesure de la distribution d’âge sur
+  Silver 2024. L’API le demande explicitement.
   Elle renvoie `CONNECTION_FEATURES_SCHEMA`, une ligne par `connection_id`.
   Les adaptateurs fournissent les entrées et les instants de disponibilité.
   Toutes les formules appartiennent à la fonction commune.
@@ -152,11 +153,23 @@ La signature et `CONNECTION_FEATURES_SCHEMA` restent ceux du lot #25.
   ou une valeur vide donne null.
 - **Seuil d’ancienneté.** `max_metar_age_min` reste un paramètre obligatoire,
   sans valeur par défaut. Au-delà du seuil, le vent, la visibilité et l’orage
-  sont nuls. L’âge est conservé. À la borne, le rapport reste utilisable. Le
-  seuil sera fixé après la mesure produite par
-  `python -B -m src.ml.metar_age --data-dir data --spark-memory 2g`, qui écrit
-  `data/gold/metar-age.json` (quantiles et part des rapports plus anciens que
-  60, 90, 120, 180 et 360 min).
+  sont nuls. L’âge est conservé. À la borne, le rapport reste utilisable.
+  Le seuil retenu est **90 min** (`MAX_METAR_AGE_MIN` dans
+  `src/common/features.py`), à passer tel quel au batch et au streaming.
+  Les rapports METAR de routine sont horaires : 90 min tolère un rapport
+  manquant sans utiliser une observation de plus d’une heure et demie, et
+  n’écarte que 0,12 % des rapports à l’origine et 0,048 % au hub.
+
+  Mesure de A sur Silver 2024 (`python -B -m src.ml.metar_age --data-dir data
+  --spark-memory 2g`, 40,94 s avec 2 Go), sur 1 395 411 vols entrants, tous
+  avec un rapport de chaque côté :
+
+  | Côté | p50 | p90 | p95 | p99 | p99,9 | max | > 60 min | > 90 min | > 120 min | > 180 min | > 360 min |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Origine | 24 | 52 | 56 | 59 | 108 | 17 675 | 2 395 (0,1716 %) | 1 674 (0,12 %) | 1 195 (0,0856 %) | 872 (0,0625 %) | 424 (0,0304 %) |
+  | Hub | 24 | 52 | 57 | 59 | 60 | 603 | 972 (0,0697 %) | 667 (0,0478 %) | 450 (0,0322 %) | 225 (0,0161 %) | 96 (0,0069 %) |
+
+  Âges en minutes, minimum 1 min des deux côtés.
 - **Limite : affectation de l’avion.** BTS ne publie que l’affectation finale
   (`Tail_Number`). La V1 l’accepte comme connue à `T`. Un changement d’avion
   décidé à cause d’un retard peut donc refléter l’issue. Seule la condition sur

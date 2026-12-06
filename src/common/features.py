@@ -7,6 +7,10 @@ from src.common.schemas import CONNECTION_FEATURES_SCHEMA
 MCT_MIN = 45  # Domestic V1 rule, docs/definition-correspondance.md section 2.
 HISTORY_DAYS = 30
 LATE_DEPARTURE_MIN = 15  # BTS DepDel15.
+# METAR age limit agreed by B on the Silver 2024 measure (PR #28): routine reports
+# are hourly, so 90 min tolerates one missing report; it drops 0.12 % of origin
+# reports and 0.048 % of hub reports. Pass it as max_metar_age_min on both paths.
+MAX_METAR_AGE_MIN = 90.0
 
 # Present weather groups of a METAR body (WMO code table 4678).
 _WEATHER_GROUP = (

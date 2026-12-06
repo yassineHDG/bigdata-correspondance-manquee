@@ -11,10 +11,10 @@ import pytest
 pyspark = pytest.importorskip("pyspark")
 from pyspark.sql import SparkSession, types as T  # noqa: E402
 
-from src.common.features import HISTORY_DAYS, compute_connection_features  # noqa: E402
+from src.common.features import HISTORY_DAYS, MAX_METAR_AGE_MIN, compute_connection_features  # noqa: E402
 from src.common.schemas import CONNECTION_FEATURES_SCHEMA  # noqa: E402
 
-AGE_LIMIT = 90.0
+AGE_LIMIT = MAX_METAR_AGE_MIN
 METAR = T.StructType([
     T.StructField(name, T.TimestampType() if name == "observed_at_utc" else T.StringType())
     for name in ("station", "observed_at_utc", "metar", "sknt", "vsby", "wxcodes", "source")
