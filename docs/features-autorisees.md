@@ -30,15 +30,19 @@ Les noms ci-dessous sont ceux de la table Gold de features (`gold.ml_connection_
 | `prev_leg_arrived` | 1 si le vol précédent du même avion (`Tail_Number`) est arrivé avant `T` | Arrivée réelle du vol précédent, si avant `T` |
 | `prev_leg_arr_delay_min` | Retard d'arrivée du vol précédent du même avion, null si `prev_leg_arrived = 0` | Arrivée réelle du vol précédent, si avant `T` |
 | `sched_turnaround_min` | Départ prévu du vol entrant moins arrivée prévue du vol précédent du même avion | Publication des horaires |
-| `route_arr_delay_mean_30d` | Retard moyen à l'arrivée de la route du vol entrant, sur les 30 jours avant le jour de `T` | Fin de la veille du jour de `T` |
-| `hub_hour_dep_delay_rate_30d` | Part des départs en retard au hub pour la même heure locale, sur les 30 jours avant le jour de `T` | Fin de la veille du jour de `T` |
-| `route_cancel_rate_30d` | Taux d'annulation de la route du vol sortant, sur les 30 jours avant le jour de `T` | Fin de la veille du jour de `T` |
+| `route_arr_delay_mean_30d` | Retard moyen à l'arrivée de la route du vol entrant, sur les 30 jours avant le jour de `T` | Arrivée réelle connue strictement avant `T` |
+| `hub_hour_dep_delay_rate_30d` | Part des départs en retard au hub pour la même heure locale prévue que le vol sortant, sur les 30 jours avant le jour de `T`. Un départ est en retard si départ réel − départ prévu ≥ 15 min (`DepDel15`) | Départ réel connu strictement avant `T` |
+| `route_cancel_rate_30d` | Taux d'annulation de la route du vol sortant, sur les 30 jours avant le jour de `T`, parmi les statuts connus | Statut daté à `crs_arr_ts_utc + 24 h` (règle V1), strictement avant `T` |
 | `origin_wx_wind_kt` | Vent METAR à l'origine du vol entrant, dernière observation avant `T` | Observation METAR avant `T` |
 | `origin_wx_visibility_mi` | Visibilité METAR à l'origine, dernière observation avant `T` | Observation METAR avant `T` |
-| `origin_wx_thunder` | 1 si orage observé à l'origine, dernière observation avant `T` | Observation METAR avant `T` |
+| `origin_wx_thunder` | 1 si un groupe de temps présent du METAR contient `TS` (`-TSRA`, `TSRA`, `+TSRA`, `VCTS`…) à l'origine, 0 si le METAR n'en contient pas, null si le rapport est inutilisable | Observation METAR avant `T` |
 | `hub_wx_wind_kt` | Vent METAR au hub, dernière observation avant `T` | Observation METAR avant `T` |
 | `hub_wx_visibility_mi` | Visibilité METAR au hub, dernière observation avant `T` | Observation METAR avant `T` |
-| `hub_wx_thunder` | 1 si orage observé au hub, dernière observation avant `T` | Observation METAR avant `T` |
+| `hub_wx_thunder` | Même règle que `origin_wx_thunder`, au hub | Observation METAR avant `T` |
+| `origin_wx_age_min` | `T` moins l'heure du dernier rapport METAR à l'origine, en minutes, conservé même au-delà du seuil d'ancienneté | Observation METAR avant `T` |
+| `hub_wx_age_min` | Même calcul au hub | Observation METAR avant `T` |
+
+Les historiques sur 30 jours portent sur les 30 dates civiles complètes avant la date de `T`, dans le fuseau de l'aéroport de départ des vols historiques (origine du vol entrant pour sa route, hub pour les départs et la route du vol sortant). Seuls les faits disponibles strictement avant `T` comptent. Vent, visibilité et orage sont nuls si le dernier rapport avant `T` est plus ancien que le seuil d'ancienneté `max_metar_age_min`, fixé après mesure sur Silver. La rotation repose sur l'affectation finale de l'avion publiée par BTS, acceptée comme connue à `T` en V1 (limite documentée dans `docs/interface-features.md`).
 
 ## Liste noire
 
