@@ -16,7 +16,16 @@ from src.common.schemas import GOLD_CONNECTION_FEATURES_SCHEMA  # noqa: E402
 from src.ml import evaluate  # noqa: E402
 from src.ml.check_gold import check_gold  # noqa: E402
 from src.ml.feature_set import CATEGORICAL_FEATURES, LABEL_COLUMN, NUMERIC_FEATURES  # noqa: E402
-from src.ml.train import build_classifier, max_bins_for, prepare, run_classifier, sample_train  # noqa: E402
+from src.ml.scoring import load_registered, score  # noqa: E402
+from src.ml.train import (  # noqa: E402
+    MlflowTracker,
+    ThresholdNotReached,
+    build_classifier,
+    max_bins_for,
+    prepare,
+    run_classifier,
+    sample_train,
+)
 
 
 @pytest.fixture(scope="module")
@@ -116,12 +125,68 @@ def test_threshold_is_logged_before_any_test_metric(spark):
                       if kind == "metrics" and any(k.startswith("test_") for k in data))
     assert frozen < first_test
     assert tracker.events[frozen][1]["threshold"] == metrics["threshold"]
-    assert ("tags", {"threshold_frozen": "true"}) in tracker.events[frozen:first_test]
+    tags = [data for kind, data in tracker.events[frozen:first_test] if kind == "tags"]
+    assert any(t.get("threshold_frozen") == "true" and t.get("test_evaluated") == "true"
+               for t in tags)
     for key in ("valid_pr_auc", "valid_precision", "valid_recall", "valid_f1", "valid_ece",
                 "test_pr_auc", "test_precision", "test_recall", "test_f1", "test_tp", "test_fp",
                 "test_fn", "test_tn", "baseline_accuracy", "baseline_recall", "baseline_pr_auc"):
         assert key in metrics
     assert metrics["baseline_recall"] == 0.0
+
+
+def _kinds(tracker, prefix):
+    return [k for kind, data in tracker.events if kind == "metrics" for k in data if k.startswith(prefix)]
+
+
+def test_run_stops_before_test_when_the_precision_floor_is_unreachable(spark):
+    tracker = RecordingTracker()
+    with pytest.raises(ThresholdNotReached, match="precision 1.01"):
+        run_classifier(prepare(_toy(spark)), tracker, min_precision=1.01)
+    assert _kinds(tracker, "test_") == [] and _kinds(tracker, "baseline_") == []
+    assert not any(kind == "params" and "threshold" in data for kind, data in tracker.events)
+    assert ("tags", {"threshold_found": "false", "test_evaluated": "false"}) in tracker.events
+
+
+def test_timing_run_never_scores_test(spark):
+    tracker = RecordingTracker()
+    _, metrics = run_classifier(prepare(_toy(spark, per_month=40)), tracker,
+                                train_fraction=0.5, evaluate_test=False)
+    assert _kinds(tracker, "test_") == [] and _kinds(tracker, "baseline_") == []
+    assert not any(k.startswith(("test_", "baseline_")) for k in metrics)
+    assert {"threshold", "valid_pr_auc", "valid_recall", "fit_seconds", "valid_seconds"} <= set(metrics)
+    assert any(kind == "tags" and data.get("test_evaluated") == "false"
+               for kind, data in tracker.events)
+
+
+def test_registry_reload_reproduces_batch_scores_and_decisions(spark, tmp_path, monkeypatch):
+    monkeypatch.setenv("MLFLOW_DISABLE_AGENT_HINT", "1")
+    import mlflow
+    import mlflow.spark
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path}/mlflow.db")
+    mlflow.set_tracking_uri(f"sqlite:///{tmp_path}/mlflow.db")
+    try:
+        experiment = mlflow.create_experiment("reload-test", artifact_location=str(tmp_path / "artifacts"))
+        df = prepare(_toy(spark, origins=10, per_month=40))
+        with mlflow.start_run(experiment_id=experiment):
+            model, metrics = run_classifier(df, MlflowTracker(mlflow))
+            mlflow.spark.log_model(model, "model", registered_model_name="correspondance-manquee-gbt")
+        loaded, weight, threshold, _ = load_registered(1)
+    finally:
+        mlflow.set_tracking_uri(None)
+    assert weight == pytest.approx(metrics["class_weight_positive"])
+    assert threshold == pytest.approx(metrics["threshold"])
+    rows = df.where("split = 'test' and missed is not null")
+    batch = score(model, rows, metrics["class_weight_positive"], metrics["threshold"])
+    reloaded = score(loaded, rows, weight, threshold)
+    pick = ["raw_score", "score", "decision"]
+    expected = sorted(tuple(r) for r in batch.select(pick).collect())
+    got = sorted(tuple(r) for r in reloaded.select(pick).collect())
+    assert len(got) == len(expected) > 0
+    for (eraw, escore, edec), (graw, gscore, gdec) in zip(expected, got):
+        assert graw == pytest.approx(eraw) and gscore == pytest.approx(escore) and gdec == edec
+    assert {d for _, _, d in got} == {0, 1}
 
 
 def test_assembler_reads_only_allow_listed_features(spark):
@@ -197,3 +262,20 @@ def test_check_gold_rejects_wrong_counts_and_schema(spark):
     _, errors = check_gold(gold.drop("layover_margin_min"),
                            {"total": 30, "train": 24, "valid": 2, "test": 4})
     assert any("model features missing" in e and "layover_margin_min" in e for e in errors)
+
+
+def test_check_gold_rejects_null_instants_and_wrong_split_months(spark):
+    F = pyspark.sql.functions
+    gold = _gold(spark)
+    counts = {"total": 30, "train": 24, "valid": 2, "test": 4}
+    null_t = gold.withColumn("in_crs_dep_ts_utc", F.when(F.col("month") == 3, None)
+                             .otherwise(F.col("in_crs_dep_ts_utc")))
+    _, errors = check_gold(null_t, counts)
+    assert any("null decision instant" in e for e in errors)
+    # A September row tagged valid: same counts per split, wrong UTC month.
+    moved = gold.withColumn("split", F.when(F.col("month") == 9, "valid").otherwise(F.col("split")))
+    _, errors = check_gold(moved, {"total": 30, "train": 22, "valid": 4, "test": 4})
+    assert any("valid has UTC months [9, 10]" in e for e in errors)
+    shifted = gold.withColumn("month", F.when(F.col("month") == 1, 2).otherwise(F.col("month")))
+    _, errors = check_gold(shifted, counts)
+    assert any("partition" in e for e in errors)

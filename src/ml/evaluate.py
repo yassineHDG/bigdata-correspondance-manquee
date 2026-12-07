@@ -119,11 +119,6 @@ def choose_threshold(scored, min_precision, label="missed", bins=THRESHOLD_BINS)
     return best
 
 
-def best_f1_threshold(scored, label="missed", bins=THRESHOLD_BINS):
-    """Fallback when the precision target is out of reach: the max-F1 threshold."""
-    return max(threshold_table(scored, label, bins), key=lambda item: item[1]["f1"])
-
-
 def reliability(scored, label="missed", bins=10):
     """Calibration check: mean predicted vs observed rate per score decile bin.
 

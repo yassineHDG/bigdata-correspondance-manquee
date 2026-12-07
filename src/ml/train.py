@@ -11,6 +11,10 @@ Order of a run (CDC §6, complication 3):
 1. fit on the train months only, positives weighted by negatives/positives;
 2. score valid, calibrate, choose the threshold on valid only;
 3. log the threshold to MLflow, then evaluate test once with it.
+
+If no threshold reaches the precision floor on valid, the run stops before
+test: another rule needs an explicit team decision. Short runs
+(--train-fraction < 1) only time train and valid and never score test.
 """
 
 import argparse
@@ -35,10 +39,10 @@ from src.ml.feature_set import (
     LABEL_COLUMN,
     NUMERIC_FEATURES,
 )
+from src.ml.scoring import REGISTERED_MODEL, score
 from src.ml.split import add_split_column, check_split_is_temporal
 
 EXPERIMENT = "correspondance-manquee"
-REGISTERED_MODEL = "correspondance-manquee-gbt"
 MIN_MAX_BINS = 32
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,7 +73,7 @@ def build_classifier(max_bins):
     return Pipeline(stages=_preprocessing() + [gbt])
 
 
-def build_regressor(max_bins):
+def build_regressor(max_bins=64):
     gbt = GBTRegressor(labelCol=REGRESSION_TARGET, maxBins=max_bins, **GBT_PARAMS)
     return Pipeline(stages=_preprocessing() + [gbt])
 
@@ -153,8 +157,16 @@ def _prefixed(prefix, metrics):
     return {f"{prefix}_{k}": v for k, v in metrics.items()}
 
 
-def run_classifier(df, tracker=None, train_fraction=1.0, seed=42, min_precision=MIN_PRECISION):
-    """Fit, choose the threshold on valid, log it, then evaluate test once."""
+class ThresholdNotReached(RuntimeError):
+    """No threshold of the grid reaches the precision floor on valid."""
+
+
+def run_classifier(df, tracker=None, train_fraction=1.0, seed=42, min_precision=MIN_PRECISION,
+                   evaluate_test=True):
+    """Fit, choose the threshold on valid, log it, then evaluate test once.
+
+    With evaluate_test=False (short timing runs) the test split is never scored.
+    """
     tracker = tracker or _NullTracker()
     # Unlabelled pairs (missed is null) are excluded from training and metrics.
     df = df.where(F.col(LABEL_COLUMN).isNotNull())
@@ -170,25 +182,44 @@ def run_classifier(df, tracker=None, train_fraction=1.0, seed=42, min_precision=
     timings = {"fit_seconds": time.time() - start}
 
     start = time.time()
-    valid = evaluate.with_positive_score(model.transform(df.where("split = 'valid'")), ratio)
+    valid = score(model, df.where("split = 'valid'"), ratio)
     valid = valid.select(LABEL_COLUMN, "raw_score", "score").cache()
+    valid_pr_auc = evaluate.pr_auc(valid)
     chosen = evaluate.choose_threshold(valid, min_precision)
-    rule = f"max_recall_precision_ge_{min_precision}"
     if chosen is None:
-        chosen, rule = evaluate.best_f1_threshold(valid), "max_f1_fallback"
+        best = max(m["precision"] for _, m in evaluate.threshold_table(valid))
+        tracker.set_tags({"threshold_found": "false", "test_evaluated": "false"})
+        tracker.log_metrics({"valid_pr_auc": valid_pr_auc, "valid_best_precision": best,
+                             **timings})
+        valid.unpersist()
+        raise ThresholdNotReached(
+            f"no threshold reaches precision {min_precision} on valid (best {best:.4f}); "
+            "the run stops before test, another rule needs a team decision")
     threshold, valid_at = chosen
+    rule = f"max_recall_precision_ge_{min_precision}"
     table, brier, ece = evaluate.reliability(valid)
-    valid_metrics = {"pr_auc": evaluate.pr_auc(valid), "brier": brier, "ece": ece, **valid_at}
+    valid_metrics = {"pr_auc": valid_pr_auc, "brier": brier, "ece": ece, **valid_at}
+    valid_baseline = evaluate.always_negative_baseline(valid)
     # The threshold is frozen here: logged before any test row is scored.
     tracker.log_params({"threshold": threshold, "threshold_rule": rule})
-    tracker.set_tags({"threshold_frozen": "true"})
-    tracker.log_metrics(_prefixed("valid", valid_metrics))
+    tracker.set_tags({"threshold_found": "true", "threshold_frozen": "true",
+                      "test_evaluated": str(evaluate_test).lower()})
+    tracker.log_metrics({**_prefixed("valid", valid_metrics),
+                         **_prefixed("valid_baseline", valid_baseline)})
     tracker.log_dict({"bins": table, "brier": brier, "ece": ece}, "valid_reliability.json")
     valid.unpersist()
     timings["valid_seconds"] = time.time() - start
+    metrics = {"class_weight_positive": ratio, "threshold": threshold, "threshold_rule": rule,
+               **_prefixed("valid", valid_metrics),
+               **_prefixed("valid_baseline", valid_baseline)}
+    if not evaluate_test:
+        tracker.log_metrics(timings)
+        tracker.log_dict({"threshold": threshold, "threshold_rule": rule, "valid": valid_at},
+                         "confusion_matrices.json")
+        return model, {**metrics, **timings}
 
     start = time.time()
-    test = evaluate.with_positive_score(model.transform(df.where("split = 'test'")), ratio)
+    test = score(model, df.where("split = 'test'"), ratio, threshold)
     test = test.select(LABEL_COLUMN, "raw_score", "score").cache()
     test_metrics = {"pr_auc": evaluate.pr_auc(test), **evaluate.confusion_at(test, threshold)}
     baseline = evaluate.always_negative_baseline(test)
@@ -199,17 +230,15 @@ def run_classifier(df, tracker=None, train_fraction=1.0, seed=42, min_precision=
     tracker.log_dict({"threshold": threshold, "threshold_rule": rule,
                       "valid": valid_at, "test": test_metrics, "baseline": baseline},
                      "confusion_matrices.json")
-    metrics = {"threshold": threshold, "threshold_rule": rule,
-               **_prefixed("valid", valid_metrics), **_prefixed("test", test_metrics),
-               **_prefixed("baseline", baseline), **timings}
-    return model, metrics
+    return model, {**metrics, **_prefixed("test", test_metrics),
+                   **_prefixed("baseline", baseline), **timings}
 
 
 def run_regressor(df):
     df = df.where(F.col(REGRESSION_TARGET).isNotNull())
     train = df.where("split = 'train'")
     test = df.where("split = 'test'")
-    model = build_regressor(max_bins_for(train)).fit(train)
+    model = build_regressor().fit(train)
     metrics = {f"test_{k}": v for k, v in
                evaluate.regression_metrics(model.transform(test), REGRESSION_TARGET).items()}
     for k, v in evaluate.mean_baseline_metrics(train, test, REGRESSION_TARGET).items():
@@ -267,7 +296,8 @@ def main():
     parser.add_argument("--spark-memory", default="4g")
     parser.add_argument("--spark-master", default="local[*]")
     parser.add_argument("--train-fraction", type=float, default=1.0,
-                        help="stratified share of train rows; valid and test stay complete")
+                        help="stratified share of train rows for a timing run; valid stays "
+                             "complete and test is not scored when below 1")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--register", action="store_true",
                         help=f"register the model as {REGISTERED_MODEL} in the Model Registry")
@@ -305,7 +335,8 @@ def main():
                                "spark_master": args.spark_master, "spark_memory": args.spark_memory})
             mlflow.log_dict({"categorical": CATEGORICAL_FEATURES, "numeric": NUMERIC_FEATURES},
                             "features.json")
-            model, metrics = run_classifier(df, MlflowTracker(mlflow), args.train_fraction, args.seed)
+            model, metrics = run_classifier(df, MlflowTracker(mlflow), args.train_fraction,
+                                            args.seed, evaluate_test=args.train_fraction == 1)
             mlflow.log_metric("total_seconds", time.time() - start)
             mlflow.spark.log_model(
                 model, "model",

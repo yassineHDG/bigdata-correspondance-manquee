@@ -13,9 +13,11 @@ import json
 import os
 
 KEY_METRICS = (
-    "valid_pr_auc", "valid_precision", "valid_recall", "valid_f1", "valid_ece", "valid_brier",
+    "valid_pr_auc", "valid_best_precision", "valid_precision", "valid_recall", "valid_f1",
+    "valid_ece", "valid_brier",
     "test_pr_auc", "test_precision", "test_recall", "test_f1", "test_accuracy",
     "test_tp", "test_fp", "test_fn", "test_tn",
+    "valid_baseline_accuracy", "valid_baseline_pr_auc",
     "baseline_pr_auc", "baseline_accuracy", "baseline_precision", "baseline_recall", "baseline_f1",
     "fit_seconds", "valid_seconds", "test_seconds", "total_seconds",
 )
@@ -25,7 +27,8 @@ def main():
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     import mlflow
 
-    from src.ml.train import EXPERIMENT, REGISTERED_MODEL
+    from src.ml.scoring import REGISTERED_MODEL
+    from src.ml.train import EXPERIMENT
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--last", type=int, default=5)
