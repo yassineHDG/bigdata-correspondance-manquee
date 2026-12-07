@@ -4,7 +4,10 @@ Usage:
     python -B -m src.ml.check_gold --data-dir data
 
 Stops with an error if the schema, the row count or the split counts differ
-from the expected values (Gold V1, main @ 5eaa505, issue #30), if the label
+from the expected values (Gold V1, main @ 5eaa505, issue #30), if a decision
+instant T is null, if a split holds other UTC months than SPLIT_MONTHS or T
+falls outside the 2024 perimeter, if the year/month partitions differ from
+the UTC year/month of T, if the label
 `missed` holds anything but 0, 1 or null, or if a model feature is missing
 from Gold or is not on the allow list of docs/features-autorisees.md.
 """
@@ -17,16 +20,50 @@ import sys
 from pyspark.sql import functions as F
 
 from src.common.schemas import GOLD_CONNECTION_FEATURES_SCHEMA
+from src.ml.config import DECISION_TS_COLUMN, SPLIT_MONTHS
 from src.ml.feature_policy import check_features
 from src.ml.feature_set import FEATURE_COLUMNS, LABEL_COLUMN
 from src.ml.split import check_split_is_temporal
 
+EXPECTED_YEAR = 2024
 EXPECTED_ROWS = {
     "total": 91_714_847,
     "train": 68_527_089,
     "valid": 8_464_164,
     "test": 14_723_594,
 }
+
+
+def check_months(gold, months=SPLIT_MONTHS, year=EXPECTED_YEAR, ts_column=DECISION_TS_COLUMN):
+    """Errors on null T, on UTC months outside each split, and on partition mismatch.
+
+    Months and years are read in the session time zone, which must be UTC.
+    """
+    errors = []
+    zone = gold.sparkSession.conf.get("spark.sql.session.timeZone")
+    if zone not in ("UTC", "Etc/UTC", "GMT", "Z"):
+        return [f"Spark session time zone is {zone}, expected UTC"]
+    ts = F.col(ts_column)
+    nulls = gold.where(ts.isNull()).count()
+    if nulls:
+        errors.append(f"{nulls} rows have a null decision instant {ts_column}")
+    rows = gold.where(ts.isNotNull()).groupBy("split", F.year(ts).alias("y"), F.month(ts).alias("m")).agg(
+        F.count("*").alias("n"),
+        F.count(F.when((F.col("year") != F.year(ts)) | (F.col("month") != F.month(ts)), 1)).alias("bad"),
+    ).collect()
+    seen = {}
+    for row in rows:
+        seen.setdefault(row["split"], set()).add(row["m"])
+        if row["y"] != year:
+            errors.append(f"{row['n']} {row['split']} rows have T in {row['y']}, expected {year}")
+        if row["bad"]:
+            errors.append(f"{row['bad']} {row['split']} rows sit in a year/month partition "
+                          f"that differs from the UTC year/month of T")
+    for part, expected_months in months.items():
+        got = sorted(seen.get(part, set()))
+        if got != sorted(expected_months):
+            errors.append(f"{part} has UTC months {got}, expected {sorted(expected_months)}")
+    return errors
 
 
 def check_gold(gold, expected=EXPECTED_ROWS):
@@ -70,8 +107,9 @@ def check_gold(gold, expected=EXPECTED_ROWS):
     unknown = set(report["splits"]) - {"train", "valid", "test"}
     if unknown:
         errors.append(f"unexpected split values {sorted(map(str, unknown))}")
+    errors.extend(check_months(gold))
     try:
-        check_split_is_temporal(gold)
+        check_split_is_temporal(gold.where(F.col(DECISION_TS_COLUMN).isNotNull()))
     except ValueError as error:
         errors.append(str(error))
     return report, errors
