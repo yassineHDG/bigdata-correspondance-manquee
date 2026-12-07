@@ -8,8 +8,12 @@ Ce document décrit l’entraînement du GBTClassifier sur Gold (CDC §6, compli
 `data/gold/ml_connection_features` et s’arrête en erreur si le schéma diffère
 de `GOLD_CONNECTION_FEATURES_SCHEMA` (36 colonnes), si le total diffère de
 91 714 847 lignes ou si un split diffère des comptes attendus (train
-68 527 089, valid 8 464 164, test 14 723 594). Il vérifie aussi que le split
-est temporel, que le label `missed` ne vaut que 0, 1 ou null, que toutes les
+68 527 089, valid 8 464 164, test 14 723 594). La session Spark doit être en
+UTC. Aucun instant de décision `T` (`in_crs_dep_ts_utc`) ne doit être nul,
+chaque split ne doit contenir que ses mois UTC de `SPLIT_MONTHS` (train 1 à
+9, valid 10, test 11 et 12), toutes les années de `T` doivent valoir 2024 et
+les partitions `year`/`month` doivent égaler l’année et le mois UTC de `T`.
+Il vérifie aussi que le split est temporel, que le label `missed` ne vaut que 0, 1 ou null, que toutes les
 features de `src/ml/feature_set.py` existent dans Gold et qu’elles sont sur la
 liste blanche. Il rapporte, par split, les paires labellisées et le taux de
 `missed`.
@@ -45,11 +49,25 @@ l’ECE (`valid_reliability.json`).
 
 Le seuil est choisi sur la validation seulement : rappel maximal avec une
 précision d’au moins 0,30 (`MIN_PRECISION`), sur une grille de 1 000 seuils
-calculée en un seul passage. Si aucun seuil n’atteint 0,30, le run prend le
-seuil de F1 maximal et l’indique dans `threshold_rule`. Le seuil est
-enregistré dans MLflow, avec l’étiquette `threshold_frozen`, avant que la
-moindre ligne de test soit évaluée. Le test est évalué une seule fois avec
-ce seuil.
+calculée en un seul passage. Si aucun seuil de la grille n’atteint 0,30, le
+run s’arrête avant le test (`ThresholdNotReached`), avec l’étiquette
+`threshold_found=false` et la meilleure précision atteinte
+(`valid_best_precision`). Toute autre règle de seuil demande une décision
+explicite de l’équipe. Le seuil est enregistré dans MLflow, avec l’étiquette
+`threshold_frozen`, avant que la moindre ligne de test soit évaluée. Le test
+est évalué une seule fois avec ce seuil.
+
+## Consultations du test
+
+Le run court de relecture du 7 décembre 2026 chez A (5 % du train, commit
+`b839f6b`, 16 min 38 s, seuil 0,144 à 30,02 % de précision sur la
+validation) a évalué le test complet : c’est la **première consultation du
+test**. Ses métriques de test ne sont ni publiées ni utilisées pour régler
+quoi que ce soit. Depuis, un run court (`--train-fraction` inférieur à 1) ne
+mesure que l’entraînement et la validation : le test n’est jamais évalué
+(`test_evaluated=false`). Le run complet est la **seconde et dernière
+consultation**, la seule dont les métriques de test sont publiées. Tout run
+complet supplémentaire est noté ici avec sa raison.
 
 ## Suivi MLflow
 
@@ -64,9 +82,20 @@ d’évaluation sont journalisées. Sans `MLFLOW_TRACKING_URI`, le suivi utilise
 `sqlite:///mlflow.db`, qui héberge aussi le Model Registry.
 
 D’abord un run court sur une fraction stratifiée du train, pour mesurer la
-durée, sans enregistrement dans le registre. La validation et le test
-restent complets. Ensuite le run complet, enregistré dans le Model Registry
-sous `correspondance-manquee-gbt`.
+durée, sans enregistrement dans le registre : la validation reste complète,
+le test n’est pas évalué. Ensuite le run complet, enregistré dans le Model
+Registry sous `correspondance-manquee-gbt`.
+
+## Scoring après rechargement
+
+Le modèle enregistré contient le prétraitement et le GBT. La correction des
+cotes (`class_weight_positive`) et le seuil (`threshold`) sont des
+paramètres du run. `src/ml/scoring.py` les relit depuis le run d’une version
+du registre (`load_registered`) et applique la même fonction `score` qu’en
+batch : probabilité du modèle, probabilité corrigée et décision. Un test
+vérifie qu’un modèle rechargé depuis le registre reproduit exactement les
+probabilités corrigées et les décisions du batch. Le scoring en flux devra
+passer par ces deux fonctions.
 
 ```bash
 export MLFLOW_TRACKING_URI=sqlite:///mlflow.db
