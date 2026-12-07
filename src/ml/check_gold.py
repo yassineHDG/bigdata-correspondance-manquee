@@ -49,7 +49,9 @@ def check_months(gold, months=SPLIT_MONTHS, year=EXPECTED_YEAR, ts_column=DECISI
         errors.append(f"{nulls} rows have a null decision instant {ts_column}")
     rows = gold.where(ts.isNotNull()).groupBy("split", F.year(ts).alias("y"), F.month(ts).alias("m")).agg(
         F.count("*").alias("n"),
-        F.count(F.when((F.col("year") != F.year(ts)) | (F.col("month") != F.month(ts)), 1)).alias("bad"),
+        # eqNullSafe: a null year or month partition is a mismatch, not unknown.
+        F.count(F.when(~F.col("year").eqNullSafe(F.year(ts))
+                       | ~F.col("month").eqNullSafe(F.month(ts)), 1)).alias("bad"),
     ).collect()
     seen = {}
     for row in rows:

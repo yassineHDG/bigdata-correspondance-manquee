@@ -279,3 +279,16 @@ def test_check_gold_rejects_null_instants_and_wrong_split_months(spark):
     shifted = gold.withColumn("month", F.when(F.col("month") == 1, 2).otherwise(F.col("month")))
     _, errors = check_gold(shifted, counts)
     assert any("partition" in e for e in errors)
+
+
+@pytest.mark.parametrize("column", ["year", "month"])
+def test_check_gold_rejects_a_null_partition_value(spark, column):
+    # Regression: `null != x` is null in Spark, so a null partition was not counted.
+    F = pyspark.sql.functions
+    gold = _gold(spark)
+    # Valid January 2024 instants T whose year or month partition is null.
+    january = F.month("in_crs_dep_ts_utc") == 1
+    nulled = gold.withColumn(column, F.when(january, F.lit(None).cast("int")).otherwise(F.col(column)))
+    assert nulled.where(F.col(column).isNull()).count() == 3
+    _, errors = check_gold(nulled, {"total": 30, "train": 24, "valid": 2, "test": 4})
+    assert any("partition" in e for e in errors), errors
