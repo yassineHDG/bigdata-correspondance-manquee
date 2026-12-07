@@ -2,3 +2,4 @@
 pyspark==3.5.3
 mlflow==3.18.0
 pytest
+delta-spark==3.2.1
