@@ -1,0 +1,8 @@
+streaming:
+  master: "local[2]"
+  driver_memory: 2g
+  executor_memory: 2g
+  shuffle_partitions: 8
+  max_offsets_per_trigger: 100
+  trigger_interval: 10 seconds
+  watermark_delay: 5 minutes
