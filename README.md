@@ -49,6 +49,21 @@ python -B -m src.ingestion.kafka_replay_producer --data-dir data --start 2024-07
 
 Le topic `vols` reçoit un JSON par départ prévu, ordonné par `crs_dep_ts_utc` puis `flight_id`. Les horaires prévus d’origine sont conservés en UTC et en heure locale. Le message contient aussi le transporteur (`carrier`), les aéroports, `tail_number` et `prev_flight_id`. Les heures et statuts réels, la météo et les historiques restent hors du message. Le temps simulé de départ représente l’instant de décision des correspondances dont ce vol est l’entrant.
 
+### Scoring du rejeu
+
+Avec les tables Delta `silver/flights` et `silver/connections`, Kafka et les dépendances de `requirements-ml.txt` et `requirements-ingestion.txt`, définir `MLFLOW_TRACKING_URI` vers le registre local qui contient `correspondance-manquee-gbt` v1. Si la base SQLite est dans le dossier courant, utiliser la commande ci-dessous. Sinon, indiquer son chemin absolu dans l’URI. Les artefacts du run doivent être accessibles depuis la session Spark.
+
+```sh
+export MLFLOW_TRACKING_URI=sqlite:///mlflow.db
+python -B -m src.ml.scoring_streaming --data-dir data --bootstrap-server 127.0.0.1:9092
+```
+
+Le job lit au plus 100 messages Kafka par micro-batch avec les limites de `config/spark.yaml`. Le watermark est calculé en **temps événementiel UTC**, à partir du départ prévu le plus avancé observé moins cinq minutes. Les événements dépassant le watermark peuvent être écartés par Spark. Le journal expose le watermark, les entrées Kafka et le nombre de lignes écartées pour retard par micro-batch. Le facteur du rejeu change le rythme d’envoi. Les dates d’origine continuent de servir au watermark et aux calculs de disponibilité.
+
+Le job rapproche l’identifiant du vol et son heure prévue des correspondances Silver, puis écrit les scores Delta dans `data/gold/connection_scores`. Chaque ligne indique le seuil et le run du modèle. La version, le seuil gelé de 0,143 et le run de référence sont fixés dans `config/thresholds.yaml`. Les contrôles de disponibilité et les calculs de features utilisent le module partagé avec le batch.
+
+Ajouter `--available-now` pour vider les offsets disponibles puis terminer. Pour un essai isolé, utiliser une instance Kafka dédiée et passer `--checkpoint-dir` et `--output` vers deux nouveaux dossiers sous `data/`. Un nouveau checkpoint démarre aux offsets les plus anciens. Le job écrit en ajout dans la sortie de scores.
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
