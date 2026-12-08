@@ -1,5 +1,6 @@
 """Smoke-test the local Kafka profile using a disposable topic."""
 
+import re
 import subprocess
 from uuid import uuid4
 
@@ -15,8 +16,10 @@ def kafka(tool, *args, message=None):
 def main():
     for topic in ("vols", "alertes"):
         description = kafka("topics", "--describe", "--topic", topic)
-        if "PartitionCount: 1" not in description or "ReplicationFactor: 1" not in description:
-            raise RuntimeError(description)
+        for field in ("PartitionCount", "ReplicationFactor"):
+            match = re.search(rf"\b{field}:[ \t]*([0-9]+)(?=\s|$)", description)
+            if match is None or int(match.group(1)) != 1:
+                raise RuntimeError(f"{topic}: expected {field}: 1\n{description}")
         print(f"{topic}: 1 partition, 1 replica", flush=True)
 
     topic = f"smoke-kafka-{uuid4().hex}"
