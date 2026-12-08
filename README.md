@@ -16,11 +16,24 @@ Le périmètre de départ couvre une année, 3 à 5 compagnies et 10 à 15 hubs.
 
 ## État de l’installation
 
-Le fichier `docker-compose.yml` définit le projet local `vols`. Vérifier le squelette Compose à la racine du dépôt avec `docker compose --env-file .env.example config --quiet`.
+Le fichier `docker-compose.yml` définit le projet local `vols`. Spark et Spark MLlib utilisent le CPU.
 
 Pour personnaliser la configuration, copier `.env.example` vers `.env` et y renseigner les variables locales. Le fichier `.env` est ignoré par Git.
 
-Les services, leurs profils et les instructions de lancement seront ajoutés au fil des phases. Spark et Spark MLlib utilisent le CPU.
+### Kafka local
+
+Depuis la racine du dépôt, avec Docker Compose v2 et Python 3 disponibles, démarrer le broker puis initialiser les topics et lancer le test de fumée.
+
+```sh
+docker compose --profile kafka config --quiet
+docker compose --profile kafka up -d --wait kafka
+docker compose --profile kafka run --rm kafka-init
+python -B scripts/check_kafka.py
+```
+
+Ce profil lance un broker Kafka KRaft local. `vols` et `alertes` ont chacun une partition et un réplica. Depuis la machine hôte, utiliser `127.0.0.1:9092` (port configurable via `KAFKA_HOST_PORT`). Depuis le réseau Compose, utiliser `kafka:29092`. Le test vérifie les deux topics et compare le message produit au message consommé sur un topic temporaire qu’il supprime ensuite.
+
+Pour arrêter le profil en conservant les messages, exécuter `docker compose --profile kafka down`. Le volume `kafka-data` conserve les données entre deux démarrages. Cette infrastructure sert à la **simulation par rejeu** de l’historique.
 
 ## Équipe et GitHub
 
