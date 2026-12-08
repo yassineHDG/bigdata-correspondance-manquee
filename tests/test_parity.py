@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from pyspark.ml.functions import array_to_vector
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import SparkSession, functions as F, types as T
 import pytest
 import yaml
 
@@ -16,7 +16,8 @@ from src.common.schemas import CONNECTION_FEATURES_SCHEMA, GOLD_SCHEMA_VERSION
 from src.ingestion.kafka_replay_producer import TOPIC, departure_events, publish, replay, utc_instant
 from src.lakehouse.gold import FLIGHT_COLUMNS, PAIR_COLUMNS, cancellation_status, history_facts
 from src.ml.scoring_streaming import DECISION_TIME, create_spark, departure_stream, score_departures
-from test_features import connection, flight, report, run, spark, utc  # noqa: F401
+from test_features import FLIGHTS, PAIRS, connection, flight, report, spark  # noqa: F401
+from test_scoring_streaming import fixture_frame, utc
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATURE_FIELDS = CONNECTION_FEATURES_SCHEMA.fieldNames()
@@ -47,8 +48,16 @@ def frozen_delta(session, root, path, fixture):
     snapshot = fixture["snapshots"][path]
     target = root / path
     version = snapshot["version"]
-    log = target / "_delta_log" / f"{version:020d}.json"
-    assert sha256(log.read_bytes()).hexdigest() == snapshot["log_sha256"], f"Unexpected snapshot: {path}"
+    # These pinned snapshots have no Delta checkpoint: require the complete JSON prefix.
+    log_dir = target / "_delta_log"
+    for checkpoint in log_dir.glob("*.checkpoint.*"):
+        if int(checkpoint.name.split(".", 1)[0]) <= version:
+            raise AssertionError(f"Unpinned Delta checkpoint: {path}/{checkpoint.name}")
+    digests = snapshot["log_sha256"]
+    assert len(digests) == version + 1, f"Incomplete Delta log manifest: {path}"
+    for number, digest in enumerate(digests):
+        log = log_dir / f"{number:020d}.json"
+        assert sha256(log.read_bytes()).hexdigest() == digest, f"Unexpected Delta log: {path}/{log.name}"
     return session.read.format("delta").option("versionAsOf", version).load(str(target))
 
 
@@ -193,19 +202,36 @@ def test_late_facts_respect_the_decision_cutoff(spark):
     inbound = flight("I", "DTW", "ATL", t, utc(10, 18),
                      origin_metar=report(t + timedelta(minutes=1)))
     outbound = flight("O", "ATL", "LGA", utc(10, 19), utc(10, 21))
-    known = flight("H", "DTW", "ATL", yesterday, utc(9, 14))
-    delayed = flight("L", "DTW", "ATL", yesterday, utc(9, 14))
-    pair = [connection("I>O", inbound, outbound)]
-    flights = [inbound, outbound, known, delayed]
-    first = ("H", "arrival_delay", 10.0, yesterday, yesterday)
-    late = ("L", "arrival_delay", 30.0, yesterday, t + timedelta(minutes=1))
-    offline = run(spark, pair, flights, [first, late])["I>O"]
-    online = run(spark, pair, flights, [first])["I>O"]
+    known = flight("H", "DTW", "ATL", yesterday, utc(9, 14), actual_arr=utc(9, 14), delay=10.0)
+    delayed = flight("L", "DTW", "ATL", yesterday, utc(9, 14),
+                     actual_arr=t + timedelta(minutes=1), delay=30.0)
+    at_t = flight("B", "DTW", "ATL", yesterday, utc(9, 14), actual_arr=t, delay=90.0)
+    pairs = fixture_frame(spark, [connection("I>O", inbound, outbound)], PAIRS)
+    flights = fixture_frame(
+        spark, [(*row, row[6], False) for row in (inbound, outbound, known, delayed, at_t)],
+        T.StructType([*FLIGHTS.fields, T.StructField("dep_ts_utc", T.TimestampType()),
+                      T.StructField("cancelled", T.BooleanType())]),
+    )
+    events = spark.createDataFrame([("I", t)], f"flight_id string, {DECISION_TIME} timestamp")
+    micros = F.unix_micros(DECISION_TIME)
+    bounds = events.agg(F.min(micros).alias("low_us"), F.max(micros).alias("high_us")).first()
+
+    def online_features(snapshot):
+        model = CaptureModelInput()
+        score_departures(events, pairs, snapshot, model, 1.0, 0.143, bounds)
+        return model.features.first()
+
+    offline = compute_connection_features(
+        pairs, flights.select(*FLIGHT_COLUMNS), history_facts(flights, cancellation_status(flights)),
+        max_metar_age_min=MAX_METAR_AGE_MIN,
+    ).first()
+    online = online_features(flights)
     assert offline == online
     assert online.route_arr_delay_mean_30d == 10.0
     assert online.origin_wx_age_min is None and online.origin_wx_wind_kt is None
 
     # A different availability record changes the snapshot, not the feature formula.
-    backfilled = (*late[:-1], yesterday)
-    earlier_snapshot = run(spark, pair, flights, [first, backfilled])["I>O"]
+    earlier_snapshot = online_features(flights.withColumn(
+        "arr_ts_utc", F.when(F.col("flight_id") == "L", F.lit(utc(9, 14))).otherwise(F.col("arr_ts_utc")),
+    ))
     assert earlier_snapshot.route_arr_delay_mean_30d == 20.0

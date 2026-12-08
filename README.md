@@ -78,7 +78,7 @@ L’identifiant est calculé à partir de la correspondance, de l’instant de d
 
 ### Parité batch et streaming
 
-`config/parity.yaml` fige la fenêtre du **1er juillet 2024, de 12 h 00 inclus à 12 h 05 exclu UTC**, les versions Delta Silver vols et correspondances **v0**, Gold features **v3**, et les empreintes du journal Delta et des messages. Le test utilise le seuil météo commun de 90 minutes. Démarrer un projet Compose dédié au test depuis PowerShell :
+`config/parity.yaml` fige la fenêtre du **1er juillet 2024, de 12 h 00 inclus à 12 h 05 exclu UTC**, les versions Delta Silver vols et correspondances **v0**, Gold features **v3**, et les empreintes des messages. Ces snapshots n’ont pas de checkpoint Delta. Le test vérifie en ordre les SHA-256 de tous les commits JSON, de la version 0 à la version figée incluse. Le test utilise le seuil météo commun de 90 minutes. Démarrer un projet Compose dédié au test depuis PowerShell :
 
 ```powershell
 $env:KAFKA_HOST_PORT = '19095'
