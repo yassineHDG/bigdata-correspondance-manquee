@@ -6,6 +6,7 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 | --- | --- | --- |
 | Ingestion en flux | `src/ingestion/kafka_replay_producer.py`, `src/ml/scoring_streaming.py` | Départs historiques publiés dans `vols`, scores Delta et compteur `late_events_dropped`. Watermark à cinq minutes derrière le temps événementiel UTC maximal observé (départ prévu). [Commande de lancement](../README.md#scoring-du-rejeu). |
 | Alertes opérateur | `src/alerting/publish_alerts.py` | Alertes au seuil ou au-dessus dans Gold et dans Kafka, avec identifiant déterministe et contrôle des doublons sur rejeu. [Commande de lancement](../README.md#alertes-du-rejeu). |
+| Parité Lambda (§3.4, complication 5) | `config/parity.yaml`, `tests/test_parity.py` | Rejeu Kafka du 1er juillet 2024, 12 h 00–12 h 05 UTC, Silver vols/correspondances v0 et Gold features v3. Comparaison exacte des features avant le scoring. [Commande et règle des faits tardifs](../README.md#parité-batch-et-streaming). |
 | Lakehouse et qualité | `src/lakehouse/`, `src/lakehouse/quality/` | Tables Delta interrogeables et rapport Great Expectations |
 | Analytics | `src/analytics/cube_queries.sql`, `src/analytics/cube.py` | Requêtes Spark SQL sur Gold, agrégats dans `data/gold/cube/` |
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |

@@ -2,12 +2,24 @@
 
 import json
 import os
+from datetime import timedelta
+from hashlib import sha256
 from pathlib import Path
 
+from pyspark.ml.functions import array_to_vector
 from pyspark.sql import SparkSession, functions as F
 import pytest
+import yaml
 
+from src.common.features import HISTORY_DAYS, MAX_METAR_AGE_MIN, compute_connection_features
 from src.common.schemas import CONNECTION_FEATURES_SCHEMA, GOLD_SCHEMA_VERSION
+from src.ingestion.kafka_replay_producer import TOPIC, departure_events, publish, replay, utc_instant
+from src.lakehouse.gold import FLIGHT_COLUMNS, PAIR_COLUMNS, cancellation_status, history_facts
+from src.ml.scoring_streaming import DECISION_TIME, create_spark, departure_stream, score_departures
+from test_features import connection, flight, report, run, spark, utc  # noqa: F401
+
+ROOT = Path(__file__).resolve().parents[1]
+FEATURE_FIELDS = CONNECTION_FEATURES_SCHEMA.fieldNames()
 
 
 def assert_feature_parity(batch, streaming):
@@ -31,6 +43,132 @@ def assert_feature_parity(batch, streaming):
     assert not mismatches, f"Batch/streaming feature differences: {mismatches}"
 
 
+def frozen_delta(session, root, path, fixture):
+    snapshot = fixture["snapshots"][path]
+    target = root / path
+    version = snapshot["version"]
+    log = target / "_delta_log" / f"{version:020d}.json"
+    assert sha256(log.read_bytes()).hexdigest() == snapshot["log_sha256"], f"Unexpected snapshot: {path}"
+    return session.read.format("delta").option("versionAsOf", version).load(str(target))
+
+
+def publish_fixture(bootstrap, departures):
+    from confluent_kafka import Consumer, Producer, TopicPartition
+
+    client = Consumer({"bootstrap.servers": bootstrap, "group.id": "vols-feature-parity",
+                       "enable.auto.commit": False})
+    partition = TopicPartition(TOPIC, 0)
+    try:
+        _, first_offset = client.get_watermark_offsets(partition, timeout=10)
+        producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True,
+                             "message.timeout.ms": 10000})
+        sent = replay(iter(departures), lambda key, value: publish(producer, key, value), speed=60.0)
+        _, end_offset = client.get_watermark_offsets(partition, timeout=10)
+    finally:
+        client.close()
+    assert end_offset - first_offset == sent == len(departures), "Use a dedicated broker for parity"
+    return first_offset
+
+
+class CaptureModelInput:
+    """Capture the production scorer's input; the parity test stops before inference."""
+
+    features = None
+
+    def transform(self, features):
+        self.features = features
+        return features.withColumn("probability", array_to_vector(F.array(F.lit(0.5), F.lit(0.5))))
+
+
+def replay_features(session, bootstrap, first_offset, pairs, flights, output, checkpoint, settings):
+    records = (
+        session.readStream.format("kafka").option("kafka.bootstrap.servers", bootstrap)
+        .option("subscribe", TOPIC).option("startingOffsets", json.dumps({TOPIC: {"0": first_offset}}))
+        .option("maxOffsetsPerTrigger", settings["max_offsets_per_trigger"]).load()
+    )
+    accepted = 0
+
+    def capture(events, _batch_id):
+        nonlocal accepted
+        events.persist()
+        try:
+            micros = F.unix_micros(DECISION_TIME)
+            bounds = events.agg(F.count("*").alias("count"), F.min(micros).alias("low_us"),
+                                F.max(micros).alias("high_us")).first()
+            accepted += bounds["count"]
+            if bounds.low_us is not None:
+                model = CaptureModelInput()
+                score_departures(events, pairs, flights, model, 1.0, 0.143, bounds)
+                if model.features is not None:
+                    model.features.write.mode("append").parquet(str(output))
+        finally:
+            events.unpersist()
+
+    query = (departure_stream(records, settings["watermark_delay"]).writeStream
+             .option("checkpointLocation", str(checkpoint)).foreachBatch(capture)
+             .trigger(availableNow=True).start())
+    try:
+        query.awaitTermination()
+    finally:
+        query.stop()
+    return accepted
+
+
+def test_frozen_silver_kafka_and_gold_feature_parity(tmp_path):
+    root = os.environ.get("VOLS_PARITY_DATA_DIR")
+    bootstrap = os.environ.get("VOLS_PARITY_KAFKA")
+    if not root or not bootstrap:
+        pytest.skip("Requires frozen Delta snapshots and a dedicated Kafka broker")
+    root = Path(root).resolve()
+    fixture = yaml.safe_load((ROOT / "config/parity.yaml").read_text(encoding="utf-8"))
+    settings = yaml.safe_load((ROOT / "config/spark.yaml").read_text(encoding="utf-8"))["streaming"]
+    start, end = map(utc_instant, (fixture["start_utc"], fixture["end_utc"]))
+    assert fixture["schema_version"] == GOLD_SCHEMA_VERSION
+    assert fixture["max_metar_age_min"] == MAX_METAR_AGE_MIN
+
+    session = create_spark(settings)
+    try:
+        silver = frozen_delta(session, root, "silver/flights", fixture)
+        pairs = frozen_delta(session, root, "silver/connections", fixture).select(*PAIR_COLUMNS)
+        gold = frozen_delta(session, root, "gold/ml_connection_features", fixture)
+        departures = departure_events(silver, start, end).take(fixture["departure_count"] + 1)
+        assert len(departures) == fixture["departure_count"]
+        digest = sha256("".join(row.payload + "\n" for row in departures).encode("utf-8")).hexdigest()
+        assert digest == fixture["departure_sha256"], f"Unexpected replay payloads: {digest}"
+        first_offset = publish_fixture(bootstrap, departures)
+
+        instant = F.col(DECISION_TIME)
+        window = (instant >= F.lit(start)) & (instant < F.lit(end))
+        flights = silver.select(*FLIGHT_COLUMNS, "dep_ts_utc", "cancelled")
+        # Retain the 30 complete civil days with one extra UTC day on either side.
+        historical = flights.where(F.to_date("crs_dep_ts_local").between(
+            start.date() - timedelta(days=HISTORY_DAYS + 1), end.date() + timedelta(days=1),
+        ))
+        batch = compute_connection_features(
+            pairs.where(window), flights.select(*FLIGHT_COLUMNS),
+            history_facts(historical, cancellation_status(historical)),
+            max_metar_age_min=MAX_METAR_AGE_MIN,
+        )
+        batch.write.parquet(str(tmp_path / "batch"))
+        gold.where((F.col("year") == start.year) & (F.col("month") == start.month) & window).select(
+            *FEATURE_FIELDS,
+        ).write.parquet(str(tmp_path / "gold"))
+        accepted = replay_features(session, bootstrap, first_offset, pairs, flights,
+                                   tmp_path / "streaming", tmp_path / "checkpoint", settings)
+        assert accepted == fixture["departure_count"]
+
+        batch, streaming, stored_gold = (
+            session.read.parquet(str(tmp_path / name)) for name in ("batch", "streaming", "gold")
+        )
+        assert_feature_parity(batch, streaming)
+        assert_feature_parity(stored_gold, streaming)
+        assert streaming.count() == fixture["connection_count"]
+        print(f"{fixture['fixture_id']}: {accepted} Kafka events, {fixture['connection_count']} rows, "
+              f"{len(FEATURE_FIELDS)} columns, 0 differences (batch, streaming, Gold)")
+    finally:
+        session.stop()
+
+
 def test_frozen_batch_and_streaming_feature_parity():
     path = os.environ.get("VOLS_PARITY_DIR")
     if not path:
@@ -41,9 +179,33 @@ def test_frozen_batch_and_streaming_feature_parity():
         assert manifests[0][key] == manifests[1][key], key
     assert manifests[0]["schema_version"] == GOLD_SCHEMA_VERSION
 
-    spark = (SparkSession.builder.master("local[2]").config("spark.driver.memory", "2g")
-             .config("spark.sql.session.timeZone", "UTC").getOrCreate())
+    session = (SparkSession.builder.master("local[2]").config("spark.driver.memory", "2g")
+               .config("spark.sql.session.timeZone", "UTC").getOrCreate())
     try:
-        assert_feature_parity(*(spark.read.parquet(str(side / "features")) for side in (batch, streaming)))
+        assert_feature_parity(*(session.read.parquet(str(side / "features")) for side in (batch, streaming)))
     finally:
-        spark.stop()
+        session.stop()
+
+
+def test_late_facts_respect_the_decision_cutoff(spark):
+    t = utc(10, 16)
+    yesterday = utc(9, 12)
+    inbound = flight("I", "DTW", "ATL", t, utc(10, 18),
+                     origin_metar=report(t + timedelta(minutes=1)))
+    outbound = flight("O", "ATL", "LGA", utc(10, 19), utc(10, 21))
+    known = flight("H", "DTW", "ATL", yesterday, utc(9, 14))
+    delayed = flight("L", "DTW", "ATL", yesterday, utc(9, 14))
+    pair = [connection("I>O", inbound, outbound)]
+    flights = [inbound, outbound, known, delayed]
+    first = ("H", "arrival_delay", 10.0, yesterday, yesterday)
+    late = ("L", "arrival_delay", 30.0, yesterday, t + timedelta(minutes=1))
+    offline = run(spark, pair, flights, [first, late])["I>O"]
+    online = run(spark, pair, flights, [first])["I>O"]
+    assert offline == online
+    assert online.route_arr_delay_mean_30d == 10.0
+    assert online.origin_wx_age_min is None and online.origin_wx_wind_kt is None
+
+    # A different availability record changes the snapshot, not the feature formula.
+    backfilled = (*late[:-1], yesterday)
+    earlier_snapshot = run(spark, pair, flights, [first, backfilled])["I>O"]
+    assert earlier_snapshot.route_arr_delay_mean_30d == 20.0

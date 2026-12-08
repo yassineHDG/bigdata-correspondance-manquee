@@ -1,0 +1,18 @@
+fixture_id: bts-20240701-1200-1205-utc
+start_utc: "2024-07-01T12:00:00Z"
+end_utc: "2024-07-01T12:05:00Z"
+schema_version: 1
+max_metar_age_min: 90.0
+departure_count: 98
+departure_sha256: f41002fc7d663b3a99a6964f560fc12cd6bcd2ae7a310784b54ec5ce01c5b0de
+connection_count: 5546
+snapshots:
+  silver/flights:
+    version: 0
+    log_sha256: 659aea2a798f33d39c22237684756b6e814b37b787f23df200d5601b3c3a5564
+  silver/connections:
+    version: 0
+    log_sha256: 6cee1f8b81fc41944f6933cc6e201af955561ee253fe2162415993f6b2e7e02b
+  gold/ml_connection_features:
+    version: 3
+    log_sha256: c33f908ac0fb14c4f039b63ecad416efab64554872a1f91985dcd74114d45f79
