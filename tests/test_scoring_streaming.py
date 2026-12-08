@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -13,7 +13,7 @@ from src.ml.scoring import score  # noqa: E402
 from src.ml.scoring_streaming import (  # noqa: E402
     DECISION_TIME, SCORE_COLUMNS, departure_stream, score_departures,
 )
-from test_features import FLIGHTS, PAIRS, connection, flight, report, spark, utc  # noqa: E402,F401
+from test_features import FLIGHTS, PAIRS, connection, flight, report, spark  # noqa: E402,F401
 
 
 class FixtureModel:
@@ -27,8 +27,22 @@ class FixtureModel:
         return features.withColumn("probability", array_to_vector(F.array(1 - probability, probability)))
 
 
+def utc(day, hour):
+    return datetime(2024, 7, day, hour, tzinfo=timezone.utc)
+
+
+def fixture_frame(spark, rows, schema):
+    # These fixture airports use UTC local clocks. Strip the zone only for NTZ columns.
+    return spark.createDataFrame([
+        tuple(value.replace(tzinfo=None) if isinstance(field.dataType, T.TimestampNTZType) else value
+              for field, value in zip(schema, row, strict=True))
+        for row in rows
+    ], schema)
+
+
 def write_event(directory, sequence, key, instant):
-    event = {"flight_id": key, "crs_dep_ts_utc": instant.strftime("%Y-%m-%dT%H:%M:%S.%fZ")}
+    timestamp = instant.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    event = {"flight_id": key, "crs_dep_ts_utc": timestamp}
     (directory / f"{sequence}.json").write_text(json.dumps(event) + "\n", encoding="utf-8")
 
 
@@ -41,12 +55,13 @@ def test_microbatch_matches_batch_and_ignores_future_facts(spark, tmp_path):
     previous = flight("P", "DTW", "ATL", utc(9, 14), utc(9, 16),
                       actual_arr=t + timedelta(minutes=5), delay=180.0)
     history = flight("H", "DTW", "ATL", utc(9, 12), utc(9, 14), actual_arr=utc(9, 14), delay=20.0)
-    flights = spark.createDataFrame(
+    flights = fixture_frame(
+        spark,
         [(*row, row[6], False) for row in (inbound, outbound, previous, history)],
         T.StructType([*FLIGHTS.fields, T.StructField("dep_ts_utc", T.TimestampType()),
                       T.StructField("cancelled", T.BooleanType())]),
     )
-    pairs = spark.createDataFrame([connection("I>O", inbound, outbound)], PAIRS)
+    pairs = fixture_frame(spark, [connection("I>O", inbound, outbound)], PAIRS)
     model = FixtureModel()
     features = compute_connection_features(
         pairs, flights.select(*FLIGHT_COLUMNS), history_facts(flights, cancellation_status(flights)),
