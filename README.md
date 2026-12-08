@@ -64,6 +64,18 @@ Le job rapproche l’identifiant du vol et son heure prévue des correspondances
 
 Ajouter `--available-now` pour vider les offsets disponibles puis terminer. Pour un essai isolé, utiliser une instance Kafka dédiée et passer `--checkpoint-dir` et `--output` vers deux nouveaux dossiers sous `data/`. Un nouveau checkpoint démarre aux offsets les plus anciens. Le job écrit en ajout dans la sortie de scores.
 
+### Alertes du rejeu
+
+Avec Kafka démarré, les dépendances de `requirements-ingestion.txt` installées et la table `data/gold/connection_scores` disponible :
+
+```sh
+python -B -m src.alerting.publish_alerts --data-dir data --bootstrap-server 127.0.0.1:9092
+```
+
+Ajouter `--available-now` pour traiter les scores déjà écrits puis terminer. Le job lit un fichier Delta par micro-batch et utilise la mémoire Spark configurée. Les scores ayant une décision d’alerte au seuil gelé ou au-dessus alimentent `data/gold/connection_alerts` et le topic `alertes`. Le message indique l’identifiant d’alerte, la correspondance, le hub, l’instant de décision UTC, le score, le seuil, le run, la version du modèle et la décision. L’alerte signale une correspondance à examiner par l’opérateur. Elle ne déclenche aucune action de rebooking.
+
+L’identifiant est calculé à partir de la correspondance, de l’instant de décision et de la version du modèle. Gold insère uniquement les nouveaux identifiants. Kafka écrit l’alerte et son identifiant de publication dans une même transaction, avec le topic compacté `alertes-publication` créé par le job. Au démarrage, le job reconstruit son index local depuis ce journal. Conserver ce topic pour éviter les doubles publications lors d’un rejeu et lire `alertes` en mode `read_committed`. Une seule instance du producteur d’alertes est active par broker. Les deux sorties peuvent être momentanément décalées si Kafka est indisponible après l’écriture Delta.
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
