@@ -5,6 +5,7 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 | Exigence du §2 | Emplacement prévu | Preuve attendue |
 | --- | --- | --- |
 | Ingestion en flux | `src/ingestion/kafka_replay_producer.py`, `src/ml/scoring_streaming.py` | Départs historiques publiés dans `vols`, scores Delta et compteur `late_events_dropped`. Watermark à cinq minutes derrière le temps événementiel UTC maximal observé (départ prévu). [Commande de lancement](../README.md#scoring-du-rejeu). |
+| Alertes opérateur | `src/alerting/publish_alerts.py` | Alertes au seuil ou au-dessus dans Gold et dans Kafka, avec identifiant déterministe et contrôle des doublons sur rejeu. [Commande de lancement](../README.md#alertes-du-rejeu). |
 | Lakehouse et qualité | `src/lakehouse/`, `src/lakehouse/quality/` | Tables Delta interrogeables et rapport Great Expectations |
 | Analytics | `src/analytics/cube_queries.sql`, `src/analytics/cube.py` | Requêtes Spark SQL sur Gold, agrégats dans `data/gold/cube/` |
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |
