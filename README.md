@@ -35,6 +35,20 @@ Ce profil lance un broker Kafka KRaft local. `vols` et `alertes` ont chacun une 
 
 Pour arrêter le profil en conservant les messages, exécuter `docker compose --profile kafka down`. Le volume `kafka-data` conserve les données entre deux démarrages. Cette infrastructure sert à la **simulation par rejeu** de l’historique.
 
+### Rejouer les départs historiques
+
+Avec Java, le profil Kafka démarré et Silver déjà produit, installer les dépendances avec `python -m pip install -r requirements-ingestion.txt`. Depuis la racine du dépôt, cet exemple rejoue cinq minutes de départs prévus à 60×.
+
+```sh
+python -B -m src.ingestion.kafka_replay_producer --data-dir data --start 2024-07-01T12:00:00Z --end 2024-07-01T12:05:00Z --speed 60 --spark-memory 2g
+```
+
+- `--start` est inclus et `--end` exclu, en UTC. Pour la vitesse réelle, utiliser `--speed 1` ou omettre l’option.
+- `--data-dir` désigne le dossier contenant la table Delta `silver/flights`. Spark filtre la fenêtre et transmet les partitions triées une par une. Commencer par une fenêtre courte.
+- `--bootstrap-server` vaut `127.0.0.1:9092` par défaut. Si le port Compose a été changé, indiquer l’adresse correspondante.
+
+Le topic `vols` reçoit un JSON par départ prévu, ordonné par `crs_dep_ts_utc` puis `flight_id`. Les horaires prévus d’origine sont conservés en UTC et en heure locale. Le message contient aussi le transporteur (`carrier`), les aéroports, `tail_number` et `prev_flight_id`. Les heures et statuts réels, la météo et les historiques restent hors du message. Le temps simulé de départ représente l’instant de décision des correspondances dont ce vol est l’entrant.
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
