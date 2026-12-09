@@ -4,16 +4,40 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 
 | Exigence du §2 | Emplacement prévu | Preuve attendue |
 | --- | --- | --- |
-| Ingestion en flux | `src/ingestion/kafka_replay_producer.py`, `src/ml/scoring_streaming.py` | Départs historiques publiés dans `vols`, scores Delta et compteur `late_events_dropped`. Watermark à cinq minutes derrière le temps événementiel UTC maximal observé (départ prévu). [Commande de lancement](../README.md#scoring-du-rejeu). |
-| Alertes opérateur | `src/alerting/publish_alerts.py` | Alertes au seuil ou au-dessus dans Gold et dans Kafka, avec identifiant déterministe et contrôle des doublons sur rejeu. [Commande de lancement](../README.md#alertes-du-rejeu). |
-| Parité Lambda (§3.4, complication 5) | `config/parity.yaml`, `tests/test_parity.py` | Rejeu Kafka du 1er juillet 2024, 12 h 00–12 h 05 UTC, Silver vols/correspondances v0 et Gold features v3. Vérification des SHA-256 de tous les commits JSON jusqu’aux versions figées, puis comparaison exacte des features avant le scoring. [Commande et règle des faits tardifs](../README.md#parité-batch-et-streaming). |
-| Reprise du rejeu (§5, complication 7) | `tests/test_streaming_recovery.py`, transactions Delta du scoring et journal Kafka des alertes | Comparaison exacte au témoin après interruptions avant validation du micro-batch et panne Kafka après écriture Gold. [Protocole de reprise](../README.md#reprise-du-rejeu). |
+| Infrastructure Kafka | [Kafka local](../README.md#kafka-local) | [Test](../tests/test_check_kafka.py). Fumée sur broker dédié avec scripts/check_kafka.py. |
+| Producteur de rejeu | [Rejouer les départs historiques](../README.md#rejouer-les-départs-historiques) | [Test](../tests/test_kafka_replay_producer.py). 98 départs attendus. |
+| Scoring en flux | [Scoring du rejeu](../README.md#scoring-du-rejeu) | [Test](../tests/test_scoring_streaming.py). 5 546 scores et suivi de late_events_dropped. |
+| Alertes opérateur | [Alertes du rejeu](../README.md#alertes-du-rejeu) | [Test](../tests/test_publish_alerts.py). 1 041 alertes dans Gold et dans Kafka. |
+| Parité Lambda (§3.4, complication 5) | [Parité batch et streaming](../README.md#parité-batch-et-streaming) | [Test](../tests/test_parity.py). Snapshots Silver v0 et Gold v3 épinglés par empreintes SHA-256. Zéro écart avant scoring. |
+| Reprise du rejeu (§5, complication 7) | [Reprise du rejeu](../README.md#reprise-du-rejeu) | [Test](../tests/test_streaming_recovery.py). Transactions Delta par requête et micro-batch. Journal Kafka compacté. Comparaison exacte au témoin après trois interruptions, zéro perte ni doublon. |
 | Lakehouse et qualité | `src/lakehouse/`, `src/lakehouse/quality/` | Tables Delta interrogeables et rapport Great Expectations |
 | Analytics | `src/analytics/cube_queries.sql`, `src/analytics/cube.py` | Requêtes Spark SQL sur Gold, agrégats dans `data/gold/cube/` |
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |
 | MLOps | `src/orchestration/dags/`, MLflow | DAG visible et runs comparables |
 | Restitution | Superset, Grafana, `api/`, `frontend/` | Trois restitutions démontrables en direct |
 | Gouvernance | `docs/`, rapport technique | Dictionnaire de données, sécurité et chapitre RGPD |
+
+## Recette de phase 4
+
+Voir la [checklist de démonstration](demo-phase4.md) et le [relevé des essais](essais-phase4.md).
+
+| Complication du §5 | Contrôle |
+| --- | --- |
+| 1 · Label | [Définition](definition-correspondance.md) et [cas limites](../tests/test_label.py). |
+| 2 · Fuite | [Features autorisées](features-autorisees.md) et [tests anti-fuite](../tests/test_no_leakage.py). |
+| 3 · Déséquilibre | [Pipeline et baseline](../tests/test_ml_pipeline.py) et [tests du seuil gelé](../tests/test_training.py). |
+| 4 · Propagation et fuseaux | [Contrôles Silver et METAR](../tests/test_silver.py) et [rotation et historiques](../tests/test_features.py). |
+| 5 · Parité Lambda | [Snapshots figés](../tests/test_parity.py). Zéro écart attendu sur 31 colonnes. |
+| 6 · Volumes et mémoire | [Configuration Spark](../config/spark.yaml), [périmètre Gold](../tests/test_gold.py) et [mesures par machine](essais-phase4.md). |
+| 7 · Simulation par rejeu | [Test du producteur](../tests/test_kafka_replay_producer.py) et [reprise](../tests/test_streaming_recovery.py). |
+
+### Vérifications opérateur
+
+Le lot 4 publie une proposition sans exécuter de rebooking. À la base de clôture, les répertoires frontend et API sont des squelettes. La recette du CDC §5, complication 8, reste ouverte pour la phase 5.
+
+- [ ] Le bouton affiche « Proposer à l’opérateur » et ne déclenche aucune réservation.
+- [ ] Les alternatives affichent « disponibilité non vérifiée ».
+- [ ] Les correspondances sur billets séparés sont signalées « non protégées ».
 
 ## Phase 1 — périmètre et volumes (§4.1 et §11.2)
 
