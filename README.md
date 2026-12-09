@@ -8,7 +8,7 @@ Cette plateforme aide une équipe opérations à repérer les correspondances à
 - **Streaming** — rejeu de l’historique dans Kafka → Spark Structured Streaming → scoring et alertes. Les deux chemins partagent les calculs de features et se réconcilient dans Gold.
 - **Suivi et restitution** — Airflow, MLflow, Superset, Grafana et une application opérateur React/Vite/TypeScript avec une API de lecture sur Gold.
 
-Le temps réel de la démonstration est simulé par rejeu de l’historique. Les passagers de démonstration sont fictifs.
+La démonstration est une **simulation par rejeu** de l’historique. Les passagers de démonstration sont fictifs.
 
 ## Données
 
@@ -19,6 +19,8 @@ Le périmètre de départ couvre une année, 3 à 5 compagnies et 10 à 15 hubs.
 Le fichier `docker-compose.yml` définit le projet local `vols`. Spark et Spark MLlib utilisent le CPU.
 
 Pour personnaliser la configuration, copier `.env.example` vers `.env` et y renseigner les variables locales. Le fichier `.env` est ignoré par Git.
+
+[Checklist de démonstration](docs/demo-phase4.md) · [Relevé des essais](docs/essais-phase4.md)
 
 ### Kafka local
 
@@ -47,7 +49,7 @@ python -B -m src.ingestion.kafka_replay_producer --data-dir data --start 2024-07
 - `--data-dir` désigne le dossier contenant la table Delta `silver/flights`. Spark filtre la fenêtre et transmet les partitions triées une par une. Commencer par une fenêtre courte.
 - `--bootstrap-server` vaut `127.0.0.1:9092` par défaut. Si le port Compose a été changé, indiquer l’adresse correspondante.
 
-Le topic `vols` reçoit un JSON par départ prévu, ordonné par `crs_dep_ts_utc` puis `flight_id`. Les horaires prévus d’origine sont conservés en UTC et en heure locale. Le message contient aussi le transporteur (`carrier`), les aéroports, `tail_number` et `prev_flight_id`. Les heures et statuts réels, la météo et les historiques restent hors du message. Le temps simulé de départ représente l’instant de décision des correspondances dont ce vol est l’entrant.
+Sur la fenêtre figée ci-dessus, attendre **98 départs**. Le topic `vols` reçoit un JSON par départ prévu, ordonné par `crs_dep_ts_utc` puis `flight_id`. Les horaires prévus d’origine sont conservés en UTC et en heure locale. Le message contient aussi le transporteur (`carrier`), les aéroports, `tail_number` et `prev_flight_id`. Les heures et statuts réels, la météo et les historiques restent hors du message. Le temps simulé de départ représente l’instant de décision des correspondances dont ce vol est l’entrant.
 
 ### Scoring du rejeu
 
@@ -62,7 +64,7 @@ Le job lit au plus 100 messages Kafka par micro-batch avec les limites de `confi
 
 Le job rapproche l’identifiant du vol et son heure prévue des correspondances Silver, puis écrit les scores Delta dans `data/gold/connection_scores`. Chaque ligne indique le seuil et le run du modèle. La version, le seuil gelé de 0,143 et le run de référence sont fixés dans `config/thresholds.yaml`. Les contrôles de disponibilité et les calculs de features utilisent le module partagé avec le batch.
 
-Ajouter `--available-now` pour vider les offsets disponibles puis terminer. Pour un essai isolé, utiliser une instance Kafka dédiée et passer `--checkpoint-dir` et `--output` vers deux nouveaux dossiers sous `data/`. Un nouveau checkpoint démarre aux offsets les plus anciens. Le job écrit en ajout dans la sortie de scores.
+Ajouter `--available-now` pour vider les offsets disponibles puis terminer. Pour un essai isolé, utiliser une instance Kafka dédiée et passer `--checkpoint-dir` et `--output` vers deux nouveaux dossiers sous `data/`. Un nouveau checkpoint démarre aux offsets les plus anciens. Pour cette fenêtre, attendre **5 546 scores Delta**. Les écritures utilisent `txnAppId` (UUID de la requête dans le checkpoint) et `txnVersion` (numéro du micro-batch). La métrique `scores_computed` compte les calculs, y compris lors d’une reprise. Compter les lignes persistées pour confirmer le total.
 
 ### Alertes du rejeu
 
@@ -74,7 +76,7 @@ python -B -m src.alerting.publish_alerts --data-dir data --bootstrap-server 127.
 
 Ajouter `--available-now` pour traiter les scores déjà écrits puis terminer. Le job lit un fichier Delta par micro-batch et utilise la mémoire Spark configurée. Les scores ayant une décision d’alerte au seuil gelé ou au-dessus alimentent `data/gold/connection_alerts` et le topic `alertes`. Le message indique l’identifiant d’alerte, la correspondance, le hub, l’instant de décision UTC, le score, le seuil, le run, la version du modèle et la décision. L’alerte signale une correspondance à examiner par l’opérateur. Elle ne déclenche aucune action de rebooking.
 
-L’identifiant est calculé à partir de la correspondance, de l’instant de décision et de la version du modèle. Gold insère uniquement les nouveaux identifiants. Kafka écrit l’alerte et son identifiant de publication dans une même transaction, avec le topic compacté `alertes-publication` créé par le job. Au démarrage, le job reconstruit son index local depuis ce journal. Conserver ce topic pour éviter les doubles publications lors d’un rejeu et lire `alertes` en mode `read_committed`. Une seule instance du producteur d’alertes est active par broker. Les deux sorties peuvent être momentanément décalées si Kafka est indisponible après l’écriture Delta.
+L’identifiant est calculé à partir de la correspondance, de l’instant de décision et de la version du modèle. Gold insère uniquement les nouveaux identifiants. Kafka écrit l’alerte et son identifiant de publication dans une même transaction, avec le topic compacté `alertes-publication` créé par le job. Au démarrage, le job reconstruit son index local depuis ce journal. Conserver ce topic pour éviter les doubles publications lors d’un rejeu et lire `alertes` en mode `read_committed`. Une seule instance du producteur d’alertes est active par broker. Sur des sorties et un broker dédiés vides, attendre **1 041 alertes Delta et 1 041 messages Kafka validés**. Les deux sorties peuvent être momentanément décalées si Kafka est indisponible après l’écriture Delta.
 
 ### Parité batch et streaming
 
@@ -110,7 +112,7 @@ VOLS_RECOVERY_DATA_DIR="$PWD/data" MLFLOW_TRACKING_URI=sqlite:///mlflow.db \
   pytest -v -s tests/test_streaming_recovery.py
 ```
 
-Adapter `VOLS_RECOVERY_DATA_DIR` et `MLFLOW_TRACKING_URI` à la copie Silver et au registre locaux. Le test conserve ses journaux et checkpoints dans le répertoire temporaire de pytest.
+Adapter `VOLS_RECOVERY_DATA_DIR` et `MLFLOW_TRACKING_URI` à la copie Silver et au registre locaux. Le témoin et la reprise doivent chacun produire **98 départs, 5 546 scores, 1 041 alertes Delta et 1 041 messages Kafka** avec **zéro perte, zéro doublon et zéro écart**. Attendre 116 alertes récupérées après la panne et zéro nouvelle publication lors du rejeu du micro-batch 0. Le test conserve ses journaux et checkpoints dans le répertoire temporaire de pytest.
 
 ## Équipe et GitHub
 
