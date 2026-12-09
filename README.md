@@ -114,6 +114,87 @@ VOLS_RECOVERY_DATA_DIR="$PWD/data" MLFLOW_TRACKING_URI=sqlite:///mlflow.db \
 
 Adapter `VOLS_RECOVERY_DATA_DIR` et `MLFLOW_TRACKING_URI` à la copie Silver et au registre locaux. Le témoin et la reprise doivent chacun produire **98 départs, 5 546 scores, 1 041 alertes Delta et 1 041 messages Kafka** avec **zéro perte, zéro doublon et zéro écart**. Attendre 116 alertes récupérées après la panne et zéro nouvelle publication lors du rejeu du micro-batch 0. Le test conserve ses journaux et checkpoints dans le répertoire temporaire de pytest.
 
+## DAG Airflow
+
+`vols_batch` est déclenché manuellement. Airflow 3.4.0 tourne en CPU avec `LocalExecutor`,
+une seule tâche à la fois et PostgreSQL 16.14. Le profil `airflow` démarre la base, applique
+les migrations, puis lance l’API, le scheduler et le processeur de DAG. L’interface est
+accessible sur `127.0.0.1`. Le compte administrateur local est `admin` par défaut.
+
+Copier `.env.example` vers `.env` si nécessaire et renseigner `AIRFLOW_DB_PASSWORD` et
+`AIRFLOW_JWT_SECRET` avec deux valeurs hexadécimales différentes générées avec
+`openssl rand -hex 32`. Sur Linux, régler `AIRFLOW_UID` sur son UID et vérifier que
+le répertoire `data/` est accessible en écriture par cet UID. Sous Docker Desktop,
+garder la valeur par défaut si le montage est accessible.
+
+```bash
+docker compose --profile airflow config --quiet
+docker compose --profile airflow build airflow-init
+docker compose --profile airflow up -d --wait
+docker compose --profile airflow exec -T airflow-api-server cat /opt/airflow/runtime/passwords.json
+docker compose --profile airflow exec -T airflow-dag-processor airflow dags list
+```
+
+Ouvrir `http://127.0.0.1:8080` (port réglable avec `AIRFLOW_WEB_PORT`) et se connecter
+avec l’utilisateur `AIRFLOW_ADMIN_USER` et le mot de passe généré dans le volume
+`airflow-runtime`. Garder ce fichier et `.env` en local.
+
+### Essai sur l’échantillon Gold
+
+Placer l’échantillon transmis hors Git sous `data/sample-gold/`. Dans l’interface,
+déclencher `vols_batch` avec `mode=sample` (valeur par défaut) et
+`validate_parity=false`. Seule la branche `sample_gold` s’exécute après la sélection
+du mode. Elle relit le Parquet en Spark local (un thread, 1 Gio), vérifie le schéma
+Gold v1 et les totaux (ATL, novembre 2024, split test, 5 000 paires labellisées,
+162 ratées), puis exécute la requête Spark SQL de risque. Le journal de tâche
+indique les comptes et `"cube": "ok"`. Ce mode ne requiert ni Kafka ni MLflow.
+
+Test du graphe et des garde-fous avec l’interpréteur Airflow du conteneur.
+
+```bash
+docker compose --profile airflow exec -T airflow-dag-processor env PYTHONPATH=/opt/vols:/home/airflow/.airflow-test python -m pytest -p no:cacheprovider tests/test_airflow_dag.py
+```
+
+### Exécution complète sur la machine de A
+
+Rendre accessibles `data/bts/` (les 12 ZIP de 2024), `data/metar/` et le registre
+MLflow avec ses artefacts. Renseigner `MLFLOW_TRACKING_URI` dans `.env` avec l’URI
+du registre réel. Pour un registre distant, employer une adresse joignable depuis
+le conteneur. Pour un SQLite existant, monter la base et les artefacts à des
+chemins accessibles depuis le conteneur. La valeur locale par défaut est
+`sqlite:////opt/vols/data/mlflow.db`.
+
+Déclencher `vols_batch` avec `mode=full`. Les tâches enchaînent précontrôle → Bronze
+→ Silver → vérification Great Expectations → Gold → contrôle Gold → cube Spark SQL
+(split train) → entraînement GBT → vérification MLflow. Les sorties sont isolées
+dans `data/airflow/runs/`. Le chemin exact figure dans le journal du précontrôle.
+Chaque nouveau run dispose d’un chemin neuf. Après un échec, inspecter les sorties
+avant de relancer une tâche, car certains jobs refusent un chemin déjà créé.
+
+L’entraînement utilise la graine 42 et enregistre le commit Git, la version Delta
+de Gold, le périmètre, les effectifs, les features, les paramètres et les
+métriques dans l’expérience `correspondance-manquee`. Il ne promeut pas le modèle
+entraîné. La dernière vérification exige un run terminé et contrôle le modèle
+enregistré v1, le run `2030ee9f…`, son seuil gelé à `0,143` et la disponibilité de
+ses artefacts. `VOLS_TRAIN_MEMORY` fixe la mémoire Spark de l’entraînement (4 Gio
+par défaut). Les sorties de chaque tâche et la durée de la chaîne sont à relever
+sur la machine de A pour la recette et la co-signature A+C.
+
+Les jobs de simulation par rejeu Kafka restent déclenchés manuellement avec les
+commandes des sections [Rejouer les départs historiques](#rejouer-les-départs-historiques),
+[Scoring du rejeu](#scoring-du-rejeu) et [Alertes du rejeu](#alertes-du-rejeu). Leur
+cycle de vie et leurs checkpoints sont indépendants du run batch. En mode complet,
+`validate_parity=true` ajoute le test de parité figé à la fin. Il exige
+`VOLS_PARITY_DATA_DIR` (chemin conteneur des snapshots) et `VOLS_PARITY_KAFKA`
+(adresse conteneur d’un broker de test dédié et vide), comme dans
+[Parité batch et streaming](#parité-batch-et-streaming).
+
+Arrêt du profil en conservant la base, les logs et les données locales.
+
+```bash
+docker compose --profile airflow stop airflow-dag-processor airflow-scheduler airflow-api-server airflow-db
+```
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
