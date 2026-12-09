@@ -5,9 +5,9 @@ Les mesures de C correspondent aux tests de revue sur fixtures. Les exécutions 
 | Essai | A · Yassine | B · Youssef | C · Mehdi |
 | --- | --- | --- | --- |
 | 1 · Kafka et fumée | non mesuré | non mesuré | Broker isolé et fumée réussie, durée non mesurée |
-| 2 · Producteur | non mesuré | non mesuré | 62,81 s, trois tests sur fixtures |
-| 3 · Scoring streaming | non mesuré | non mesuré | 137,20 s en UTC et 149,50 s en Africa/Casablanca, dix tests streaming et anti-fuite sous Linux |
-| 4 · Alertes Gold et Kafka | non mesuré | non mesuré | 81,94 s, deux tests avec Delta temporaire et Kafka isolé |
+| 2 · Producteur | 20 s, rejeu de 98 départs sur la fenêtre de 5 min à 60× | non mesuré | 62,81 s, trois tests sur fixtures |
+| 3 · Scoring streaming | 54,52 s, dix tests sous WSL | non mesuré | 137,20 s en UTC et 149,50 s en Africa/Casablanca, dix tests streaming et anti-fuite sous Linux |
+| 4 · Alertes Gold et Kafka | 34,40 s, deux tests sur broker isolé | non mesuré | 81,94 s, deux tests avec Delta temporaire et Kafka isolé |
 | 5 · Parité | ~277 s, snapshots figés, rapporté par A | non mesuré | 363,53 s, cas tardif passé, deux tests sur données externes ignorés |
 | 6 · Reprise contre témoin | 1 231,24 s, test complet rapporté par A | non mesuré | non mesuré, faute de prérequis pour le test complet |
 | 7 · Démo complète sur main | non mesuré | non mesuré | non mesuré |
