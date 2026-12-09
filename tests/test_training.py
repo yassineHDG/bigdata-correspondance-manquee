@@ -159,6 +159,86 @@ def test_timing_run_never_scores_test(spark):
                for kind, data in tracker.events)
 
 
+
+def test_full_dag_training_skips_test_and_passes_model_ready(spark, tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from delta.tables import DeltaTable
+    import mlflow
+    import mlflow.spark
+    import yaml
+
+    from src.ml import train
+    from src.orchestration import pipeline
+
+    data = _toy(spark, per_month=18)
+    read = Mock()
+    read.format.return_value.option.return_value.load.return_value = data
+    monkeypatch.setattr(train, "spark_session", lambda *_: SimpleNamespace(read=read, stop=lambda: None))
+    delta = Mock()
+    delta.history.return_value.first.return_value.version = 3
+    monkeypatch.setattr(DeltaTable, "forPath", Mock(return_value=delta))
+    log_model = Mock()
+    monkeypatch.setattr(mlflow.spark, "log_model", log_model)
+    monkeypatch.setattr(train, "_git", lambda *_: "")
+    monkeypatch.setattr(sys, "argv", ["train", "--data-dir", str(tmp_path),
+                                      "--train-fraction", "1", "--skip-test-eval"])
+
+    score_splits = []
+    score_rows = train.score
+
+    def score_validation(model, frame, ratio, threshold=None):
+        splits = {row.split for row in frame.select("split").distinct().collect()}
+        assert splits == {"valid"}
+        score_splits.append(splits)
+        return score_rows(model, frame, ratio, threshold)
+
+    monkeypatch.setattr(train, "score", score_validation)
+    uri = f"sqlite:///{tmp_path}/mlflow.db"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    original_uri = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(uri)
+    try:
+        client = mlflow.MlflowClient()
+        experiment = client.create_experiment(train.EXPERIMENT, artifact_location=(tmp_path / "artifacts").as_uri())
+        with mlflow.start_run(experiment_id=experiment) as frozen:
+            mlflow.log_param("threshold", 0.143)
+            mlflow.set_tag("threshold_frozen", "true")
+            mlflow.log_text("registered model fixture", "model/MLmodel")
+        frozen_id = frozen.info.run_id
+        name = train.REGISTERED_MODEL
+        client.create_registered_model(name)
+        client.create_model_version(name, f"runs:/{frozen_id}/model", frozen_id)
+        (tmp_path / "config").mkdir()
+        (tmp_path / "config/thresholds.yaml").write_text(yaml.safe_dump({
+            "model_version": 1, "run_id": frozen_id, "threshold": 0.143,
+        }), encoding="utf-8")
+
+        train.main()
+
+        trained, = [run for run in client.search_runs([experiment]) if run.info.run_id != frozen_id]
+        assert score_splits == [{"valid"}]
+        assert float(trained.data.params["train_fraction"]) == 1.0
+        assert trained.data.tags["test_evaluated"] == "false"
+        assert {"valid_pr_auc", "valid_precision", "valid_recall"} <= trained.data.metrics.keys()
+        assert not any(metric.startswith("test_") for metric in trained.data.metrics)
+        assert log_model.call_args.kwargs["registered_model_name"] is None
+
+        monkeypatch.setattr(pipeline, "REPO", tmp_path)
+        pipeline.verify_tracking(trained.info.run_id)
+        client.set_tag(trained.info.run_id, "test_evaluated", "true")
+        with pytest.raises(ValueError, match="test_evaluated=false"):
+            pipeline.verify_tracking(trained.info.run_id)
+        client.set_tag(trained.info.run_id, "test_evaluated", "false")
+        client.log_metric(trained.info.run_id, "test_pr_auc", 0.5)
+        with pytest.raises(ValueError, match="unexpected test metrics"):
+            pipeline.verify_tracking(trained.info.run_id)
+    finally:
+        mlflow.set_tracking_uri(original_uri)
+
+
 def test_registry_reload_reproduces_batch_scores_and_decisions(spark, tmp_path, monkeypatch):
     monkeypatch.setenv("MLFLOW_DISABLE_AGENT_HINT", "1")
     import mlflow
