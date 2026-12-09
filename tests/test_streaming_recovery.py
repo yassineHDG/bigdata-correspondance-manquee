@@ -138,10 +138,14 @@ def exercise(work, source, fixture, address, env, interrupted):
                       env, -signal.SIGKILL)
         assert "FAULT: Kafka committed before checkpoint" in log
         published = committed_messages(address, "alertes")
-        assert published and not (alert_checkpoint / "commits/0").exists()
+        assert len(published) == 116
+        assert not (alert_checkpoint / "commits/0").exists()
         assert committed_messages(address, "alertes-publication") == dict.fromkeys(published, b"1")
         print(f"Kafka outage: 0 committed after Delta write, {len(published)} recovered before checkpoint", flush=True)
-    run_job(work, "alerts", ["-m", "src.alerting.publish_alerts", *common, "--available-now"], env)
+    final_log = run_job(work, "alerts", ["-m", "src.alerting.publish_alerts", *common, "--available-now"], env)
+    if interrupted:
+        batches = (json.loads(line) for line in final_log.splitlines() if line.startswith("{"))
+        assert [batch["alerts_published"] for batch in batches if batch.get("batch_id") == 0] == [0]
     assert (alert_checkpoint / "commits/0").is_file()
     messages = committed_messages(address, "alertes")
     assert committed_messages(address, "alertes-publication") == dict.fromkeys(messages, b"1")
@@ -156,7 +160,10 @@ def test_checkpoint_recovery_matches_uninterrupted_run(tmp_path):
     source = Path(os.environ["VOLS_RECOVERY_DATA_DIR"]).resolve()
     fixture = yaml.safe_load((ROOT / "config/parity.yaml").read_text())
     for table in ("silver/flights", "silver/connections"):
-        logs = sorted((source / table / "_delta_log").glob("[0-9]*.json"))
+        log_dir = source / table / "_delta_log"
+        assert not (log_dir / "_last_checkpoint").exists(), f"Unexpected Delta checkpoint pointer: {table}"
+        assert not any(log_dir.glob("*.checkpoint.*")), f"Unexpected Delta checkpoint file: {table}"
+        logs = sorted(log_dir.glob("[0-9]*.json"))
         assert [sha256(log.read_bytes()).hexdigest() for log in logs] == fixture["snapshots"][table]["log_sha256"]
     reference, recovered = tmp_path / "reference", tmp_path / "recovered"
     for port, directory, interrupted in ((19096, reference, False), (19097, recovered, True)):
