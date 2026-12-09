@@ -19,6 +19,8 @@ def test_batch_commands_preserve_cpu_limits_and_frozen_model(monkeypatch, tmp_pa
     assert gold[gold.index("--max-metar-age-min") + 1] == "90.0"
     assert [gold[i + 1] for i, arg in enumerate(gold) if arg == "--coverage-at"] == list(pipeline.COVERAGE)
     train = pipeline.command("train_gbt", tmp_path)
+    assert "--skip-test-eval" in train
+    assert train[train.index("--train-fraction") + 1] == "1"
     assert "--register" not in train
     assert train[train.index("--spark-master") + 1] == "local[2]"
 

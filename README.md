@@ -158,11 +158,47 @@ docker compose --profile airflow exec -T airflow-dag-processor env PYTHONPATH=/o
 ### Exécution complète sur la machine de A
 
 Rendre accessibles `data/bts/` (les 12 ZIP de 2024), `data/metar/` et le registre
-MLflow avec ses artefacts. Renseigner `MLFLOW_TRACKING_URI` dans `.env` avec l’URI
-du registre réel. Pour un registre distant, employer une adresse joignable depuis
-le conteneur. Pour un SQLite existant, monter la base et les artefacts à des
-chemins accessibles depuis le conteneur. La valeur locale par défaut est
-`sqlite:////opt/vols/data/mlflow.db`.
+MLflow avec ses artefacts. La valeur de suivi par défaut est
+`sqlite:////opt/vols/data/mlflow.db`. Pour un serveur MLflow déjà accessible par le
+réseau du conteneur, renseigner son URL dans `MLFLOW_TRACKING_URI` et vérifier que les
+artefacts du modèle v1 sont eux aussi accessibles depuis le conteneur.
+
+Si le registre est dans WSL avec SQLite et des URI d’artefacts `file:`, lancer Compose
+depuis la distribution WSL qui détient ces fichiers. Relever les chemins absolus de
+la base et des artefacts du modèle v1 dans MLflow. Garder les mêmes chemins côté
+conteneur, car les URI enregistrées désignent ces emplacements. Créer localement
+`.docker/compose.airflow-mlflow.yml`, ignoré par Git.
+
+```yaml
+services:
+  airflow-scheduler:
+    volumes:
+      - "${VOLS_MLFLOW_DB_DIR:?définir le dossier SQLite WSL}:${VOLS_MLFLOW_DB_DIR}"
+      - "${VOLS_MLFLOW_ARTIFACT_DIR:?définir le dossier des artefacts WSL}:${VOLS_MLFLOW_ARTIFACT_DIR}"
+```
+
+Ces variables désignent les répertoires absolus dans WSL. Le premier contient la
+base SQLite et ses fichiers auxiliaires. Le second couvre les artefacts locaux
+du modèle v1 et l’emplacement d’écriture des nouveaux runs. Ajouter un montage
+pour chaque emplacement distinct si nécessaire. Un seul montage suffit quand un
+même répertoire couvre les deux. Le scheduler exécute les tâches avec
+`LocalExecutor`. Son UID doit pouvoir lire le modèle v1 et écrire dans le répertoire
+SQLite et dans celui des nouveaux artefacts.
+
+```bash
+export VOLS_MLFLOW_DB_DIR=/chemin/absolu/du/registre
+export VOLS_MLFLOW_ARTIFACT_DIR=/chemin/absolu/des/artefacts
+export MLFLOW_TRACKING_URI="sqlite:///${VOLS_MLFLOW_DB_DIR}/mlflow.db"
+compose=(docker compose -f docker-compose.yml -f .docker/compose.airflow-mlflow.yml --profile airflow)
+"${compose[@]}" config --quiet
+"${compose[@]}" up -d --wait
+"${compose[@]}" exec -T airflow-scheduler /opt/vols-venv/bin/python \
+  -m src.orchestration.pipeline tracking /opt/vols/data
+```
+
+Adapter le nom `mlflow.db` si besoin. Le précontrôle vérifie le modèle v1,
+le run `2030ee9f…`, son seuil gelé à `0,143` et l’accès à son artefact `MLmodel`
+avant de lancer les jobs Spark complets.
 
 Déclencher `vols_batch` avec `mode=full`. Les tâches enchaînent précontrôle → Bronze
 → Silver → vérification Great Expectations → Gold → contrôle Gold → cube Spark SQL
@@ -171,14 +207,23 @@ dans `data/airflow/runs/`. Le chemin exact figure dans le journal du précontrô
 Chaque nouveau run dispose d’un chemin neuf. Après un échec, inspecter les sorties
 avant de relancer une tâche, car certains jobs refusent un chemin déjà créé.
 
-L’entraînement utilise la graine 42 et enregistre le commit Git, la version Delta
-de Gold, le périmètre, les effectifs, les features, les paramètres et les
-métriques dans l’expérience `correspondance-manquee`. Il ne promeut pas le modèle
-entraîné. La dernière vérification exige un run terminé et contrôle le modèle
-enregistré v1, le run `2030ee9f…`, son seuil gelé à `0,143` et la disponibilité de
-ses artefacts. `VOLS_TRAIN_MEMORY` fixe la mémoire Spark de l’entraînement (4 Gio
-par défaut). Les sorties de chaque tâche et la durée de la chaîne sont à relever
-sur la machine de A pour la recette et la co-signature A+C.
+L’entraînement utilise 100 % du split train, la graine 42 et `--skip-test-eval`.
+Il choisit son seuil sur validation et consigne les métriques de validation dans
+`correspondance-manquee`, avec le commit Git, la version Delta, le périmètre,
+les effectifs, les features et les paramètres. `model_ready` exige un run terminé
+avec `test_evaluated=false` et les métriques de validation. Aucun modèle n’est
+promu et le seuil de référence reste gelé.
+
+`VOLS_TRAIN_MEMORY` règle le tas JVM du driver Spark pour l’entraînement
+(`4g` par défaut, mode local `local[2]`). Prévoir de la marge dans la mémoire
+allouée à Docker/WSL pour les autres allocations de Spark et pour Python, Airflow
+et PostgreSQL. Pour ajuster le tas après mesure sur la machine de A, modifier
+`.env`, puis appliquer la configuration avec `"${compose[@]}" up -d --wait`.
+Vérifier la mémoire Docker avec `docker info --format '{{.MemTotal}}'` (octets)
+et la valeur passée au scheduler avec
+`"${compose[@]}" exec -T airflow-scheduler printenv VOLS_TRAIN_MEMORY`.
+Les autres jobs batch conservent `2g`. Relever les sorties et la durée de la
+chaîne sur la machine de A pour la recette et la co-signature A+C.
 
 Les jobs de simulation par rejeu Kafka restent déclenchés manuellement avec les
 commandes des sections [Rejouer les départs historiques](#rejouer-les-départs-historiques),

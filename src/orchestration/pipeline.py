@@ -17,7 +17,8 @@ MODULES = {
              *(arg for date in COVERAGE for arg in ("--coverage-at", date))),
     "gold_quality": ("src.ml.check_gold",),
     "cube": ("src.analytics.cube", "--splits", "train"),
-    "train_gbt": ("src.ml.train", "--spark-master", "local[2]", "--seed", "42", "--train-fraction", "1"),
+    "train_gbt": ("src.ml.train", "--spark-master", "local[2]", "--seed", "42", "--train-fraction", "1",
+                  "--skip-test-eval"),
 }
 
 
@@ -185,7 +186,11 @@ def verify_tracking(run_id=None):
         return
 
     run = client.get_run(run_id)
-    required = {"valid_pr_auc", "test_pr_auc", "test_precision", "test_recall"}
+    if run.data.tags.get("test_evaluated") != "false":
+        raise ValueError(f"MLflow training run must have test_evaluated=false: {run_id}")
+    if any(metric.startswith(("test_", "baseline_")) for metric in run.data.metrics):
+        raise ValueError(f"MLflow training run has unexpected test metrics: {run_id}")
+    required = {"valid_pr_auc", "valid_precision", "valid_recall"}
     if not required <= run.data.metrics.keys() or run.info.status != "FINISHED":
         raise ValueError(f"Incomplete MLflow training run: {run_id}")
     if not any(item.path == "features.json" for item in client.list_artifacts(run_id)):
