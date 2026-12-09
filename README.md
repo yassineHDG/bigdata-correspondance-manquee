@@ -97,6 +97,21 @@ Adapter le port à celui du broker dédié. Le test publie les 98 départs figé
 
 Les faits historiques dont `available_at_utc` est à T ou après T sont exclus par les deux chemins. Un METAR à T ou après T est également exclu, et un rapport antérieur de plus de 90 minutes ne nourrit pas les variables météo. Le job lit ces faits dans Silver. Le watermark s’applique aux départs du topic `vols` et un départ écarté peut expliquer une clé absente. Un agrégat rétrospectif peut changer si un fait absent du snapshot en ligne était disponible avant T et est ajouté au snapshot de référence. Cet écart se diagnostique sur des entrées différentes. Le test sur entrées identiques exige toujours zéro différence.
 
+### Reprise du rejeu
+
+Pour reprendre un consommateur, relancer la même commande avec le **même checkpoint et la même table de sortie**. Le scoring utilise l’identité de la requête Spark conservée dans le checkpoint et le numéro de micro-batch comme identifiant de transaction Delta. Si le processeur s’arrête après l’écriture Delta et avant la validation du micro-batch par Spark, Delta ignore la seconde écriture du même lot. Un checkpoint neuf représente une nouvelle exécution. Utiliser alors une nouvelle table de scores.
+
+Le job d’alertes écrit d’abord dans Gold. Si Kafka tombe à cet instant, les alertes sont présentes dans Delta et restent à publier. Après remise en service du broker, la reprise avec le même checkpoint publie les alertes manquantes. Si le job s’arrête après le commit Kafka et avant la validation du micro-batch, le journal compacté `alertes-publication` permet de retrouver les identifiants déjà publiés et d’écarter leur réémission. Les lecteurs utilisent `read_committed`. Conserver le volume Kafka et ce journal.
+
+Le test d’intégration utilise deux projets Compose jetables successifs (ports 19096 et 19097) et les 98 départs de la fenêtre figée du lot 5. Il coupe les consommateurs dans les micro-batchs avant leur validation Spark, arrête réellement le broker entre Delta et Kafka, puis compare les tables Delta et les messages Kafka du run repris avec ceux du témoin. Depuis la racine sous WSL, avec le registre du modèle v1 et Docker Desktop accessibles :
+
+```sh
+VOLS_RECOVERY_DATA_DIR="$PWD/data" MLFLOW_TRACKING_URI=sqlite:///mlflow.db \
+  pytest -v -s tests/test_streaming_recovery.py
+```
+
+Adapter `VOLS_RECOVERY_DATA_DIR` et `MLFLOW_TRACKING_URI` à la copie Silver et au registre locaux. Le test conserve ses journaux et checkpoints dans le répertoire temporaire de pytest.
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
