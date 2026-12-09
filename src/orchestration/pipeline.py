@@ -178,7 +178,8 @@ def verify_tracking(run_id=None):
             tags.get("threshold_frozen") != "true"):
         raise ValueError("Registry model does not match the frozen streaming reference")
     uri = client.get_model_version_download_uri(registered.name, registered.version)
-    if not any(item.path == "MLmodel" for item in mlflow.artifacts.list_artifacts(artifact_uri=uri)):
+    model_files = mlflow.artifacts.list_artifacts(artifact_uri=uri)
+    if not any(not item.is_dir and Path(item.path).name == "MLmodel" for item in model_files):
         raise ValueError(f"MLflow model artifacts unavailable: {uri}")
     if run_id is None:
         return

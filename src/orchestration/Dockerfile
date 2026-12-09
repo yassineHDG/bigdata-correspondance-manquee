@@ -18,3 +18,13 @@ RUN python -m venv /opt/vols-venv \
 COPY --from=java /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk
 RUN python -m pip install --no-cache-dir --target /home/airflow/.airflow-test pytest==9.2.0
+
+# Spark 3.5's ML module imports distutils, which Python 3.12 no longer bundles.
+RUN /opt/vols-venv/bin/pip install --no-cache-dir setuptools==80.9.0
+
+# Spark's launcher uses ps to detect the current shell.
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends procps \
+    && rm -rf /var/lib/apt/lists/*
+USER airflow
