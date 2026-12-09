@@ -76,6 +76,27 @@ Ajouter `--available-now` pour traiter les scores déjà écrits puis terminer. 
 
 L’identifiant est calculé à partir de la correspondance, de l’instant de décision et de la version du modèle. Gold insère uniquement les nouveaux identifiants. Kafka écrit l’alerte et son identifiant de publication dans une même transaction, avec le topic compacté `alertes-publication` créé par le job. Au démarrage, le job reconstruit son index local depuis ce journal. Conserver ce topic pour éviter les doubles publications lors d’un rejeu et lire `alertes` en mode `read_committed`. Une seule instance du producteur d’alertes est active par broker. Les deux sorties peuvent être momentanément décalées si Kafka est indisponible après l’écriture Delta.
 
+### Parité batch et streaming
+
+`config/parity.yaml` fige la fenêtre du **1er juillet 2024, de 12 h 00 inclus à 12 h 05 exclu UTC**, les versions Delta Silver vols et correspondances **v0**, Gold features **v3**, et les empreintes des messages. Ces snapshots n’ont pas de checkpoint Delta. Le test vérifie en ordre les SHA-256 de tous les commits JSON, de la version 0 à la version figée incluse. Le test utilise le seuil météo commun de 90 minutes. Démarrer un projet Compose dédié au test depuis PowerShell :
+
+```powershell
+$env:KAFKA_HOST_PORT = '19095'
+docker compose -p vols-parity --profile kafka up -d --wait kafka
+docker compose -p vols-parity --profile kafka run --rm kafka-init
+```
+
+Puis lancer sous WSL avec les dépendances du projet :
+
+```sh
+VOLS_PARITY_DATA_DIR="$PWD/data" VOLS_PARITY_KAFKA=127.0.0.1:19095 \
+  pytest -v -s tests/test_parity.py
+```
+
+Adapter le port à celui du broker dédié. Le test publie les 98 départs figés et capture les features avant le scoring dans le parcours Kafka → Structured Streaming. Il les compare à celles recalculées en batch et à la projection de Gold v3. Le test exige **zéro écart sur les 5 546 lignes et les 31 colonnes**, y compris les clés, les types et les valeurs nulles. Les exports intermédiaires restent dans le répertoire temporaire de pytest.
+
+Les faits historiques dont `available_at_utc` est à T ou après T sont exclus par les deux chemins. Un METAR à T ou après T est également exclu, et un rapport antérieur de plus de 90 minutes ne nourrit pas les variables météo. Le job lit ces faits dans Silver. Le watermark s’applique aux départs du topic `vols` et un départ écarté peut expliquer une clé absente. Un agrégat rétrospectif peut changer si un fait absent du snapshot en ligne était disponible avant T et est ajouté au snapshot de référence. Cet écart se diagnostique sur des entrées différentes. Le test sur entrées identiques exige toujours zéro différence.
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
