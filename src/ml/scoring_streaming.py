@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 from delta import configure_spark_with_delta_pip
 from pyspark import StorageLevel
-from pyspark.sql import Observation, SparkSession, functions as F
+from pyspark.sql import SparkSession, functions as F
 from pyspark.sql.streaming import StreamingQueryListener
 
 from src.common.features import HISTORY_DAYS, MAX_METAR_AGE_MIN, compute_connection_features
@@ -81,7 +81,7 @@ def score_departures(events, pairs, flights, model, class_weight, threshold, bou
     return score(model, features, class_weight, threshold).select(*SCORE_COLUMNS)
 
 
-def write_batch(events, batch_id, pairs, flights, model, class_weight, threshold, output, provenance):
+def write_batch(events, batch_id, pairs, flights, model, class_weight, threshold, output, provenance, query_id):
     # Consume the complete stateful micro-batch once; reuse its bounded rows.
     events.persist(StorageLevel.MEMORY_AND_DISK)
     try:
@@ -91,19 +91,23 @@ def write_batch(events, batch_id, pairs, flights, model, class_weight, threshold
             F.min(F.when(F.year(DECISION_TIME) == GOLD_YEAR, instant)).alias("low_us"),
             F.max(F.when(F.year(DECISION_TIME) == GOLD_YEAR, instant)).alias("high_us"),
         ).first()
-        written = 0
+        computed = 0
         if bounds.low_us is not None:
             scored = score_departures(events, pairs, flights, model, class_weight, threshold, bounds)
             if scored is not None:
-                observation = Observation("scored_connections")
-                scored.select(
+                result = scored.select(
                     "*", F.lit(provenance["model_version"]).alias("model_version"),
                     F.lit(provenance["run_id"]).alias("run_id"),
                     F.lit(threshold).alias("threshold"),
-                ).observe(observation, F.count("*").alias("rows")).write.format("delta").mode("append").save(str(output))
-                written = observation.get["rows"]
+                ).persist(StorageLevel.DISK_ONLY)
+                try:
+                    computed = result.count()
+                    (result.write.format("delta").mode("append").option("txnAppId", query_id)
+                     .option("txnVersion", batch_id).save(str(output)))
+                finally:
+                    result.unpersist()
         print(json.dumps({"batch_id": batch_id, "accepted_events": bounds.accepted_events,
-                          "scores_written": written}), flush=True)
+                          "scores_computed": computed}), flush=True)
     finally:
         events.unpersist()
 
@@ -163,11 +167,13 @@ def main():
                    .option("kafka.bootstrap.servers", args.bootstrap_server)
                    .option("subscribe", "vols").option("startingOffsets", "earliest")
                    .option("maxOffsetsPerTrigger", settings["max_offsets_per_trigger"]).load())
+        def handle(batch, number):
+            # Spark persists the query UUID before invoking foreachBatch.
+            query_id = json.loads((checkpoint / "metadata").read_text(encoding="utf-8"))["id"]
+            write_batch(batch, number, pairs, flights, model, weight, threshold, output, provenance, query_id)
+
         writer = (departure_stream(records, settings["watermark_delay"]).writeStream
-                  .option("checkpointLocation", str(checkpoint))
-                  .foreachBatch(lambda batch, number: write_batch(
-                      batch, number, pairs, flights, model, weight, threshold, output, provenance,
-                  )))
+                  .option("checkpointLocation", str(checkpoint)).foreachBatch(handle))
         trigger = {"availableNow": True} if args.available_now else {"processingTime": settings["trigger_interval"]}
         writer.trigger(**trigger).start().awaitTermination()
     finally:
