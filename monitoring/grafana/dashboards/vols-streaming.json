@@ -1,0 +1,30 @@
+{
+  "uid": "vols-streaming",
+  "title": "Vols - flux de démonstration",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {"id": 1, "type": "stat", "title": "Broker Kafka (1 = en ligne)", "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+     "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
+     "targets": [{"expr": "sum(kafka_brokers)", "refId": "A"}]},
+    {"id": 2, "type": "stat", "title": "Messages dans le topic vols", "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+     "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
+     "targets": [{"expr": "sum(kafka_topic_partition_current_offset{topic=\"vols\"})", "refId": "A"}]},
+    {"id": 3, "type": "stat", "title": "Alertes émises (topic alertes)", "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+     "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
+     "targets": [{"expr": "sum(kafka_topic_partition_current_offset{topic=\"alertes\"})", "refId": "A"}]},
+    {"id": 4, "type": "stat", "title": "Job Spark joignable (1 = oui)", "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+     "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
+     "targets": [{"expr": "max(up{job=\"spark-streaming\"})", "refId": "A"}]},
+    {"id": 5, "type": "timeseries", "title": "Débit des topics (messages/s)", "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
+     "targets": [{"expr": "sum by (topic) (rate(kafka_topic_partition_current_offset{topic=~\"vols|alertes\"}[1m]))", "legendFormat": "{{topic}}", "refId": "A"}]},
+    {"id": 6, "type": "timeseries", "title": "Spark Structured Streaming - débit d'entrée et de traitement", "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+     "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
+     "targets": [
+       {"expr": "{__name__=~\"metrics_vols_driver_spark_streaming_.*inputRate_total.*\"}", "legendFormat": "entrée", "refId": "A"},
+       {"expr": "{__name__=~\"metrics_vols_driver_spark_streaming_.*processingRate_total.*\"}", "legendFormat": "traitement", "refId": "B"}]}
+  ]
+}
