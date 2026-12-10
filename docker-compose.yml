@@ -46,5 +46,50 @@ services:
             --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
         done
 
+  serving-db:
+    image: postgres:16.14
+    profiles: [superset]
+    ports:
+      - "127.0.0.1:${SERVING_DB_HOST_PORT:-5433}:5432"
+    environment:
+      POSTGRES_USER: vols
+      POSTGRES_PASSWORD: ${SERVING_DB_PASSWORD:-vols}
+      POSTGRES_DB: vols
+    volumes:
+      - serving-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U vols -d vols"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  superset:
+    image: vols-superset:5.0.0
+    build: ./docker/superset
+    profiles: [superset]
+    depends_on:
+      serving-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SUPERSET_HOST_PORT:-8088}:8088"
+    environment:
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-local-demo-only-change-me-0123456789abcdef}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./docker/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset-home:/app/superset_home
+    command:
+      - sh
+      - -ec
+      - |
+        superset db upgrade
+        superset fab create-admin --username admin --firstname Vols --lastname Admin \
+          --email admin@example.com --password "$$SUPERSET_ADMIN_PASSWORD" || true
+        superset init
+        exec /usr/bin/run-server.sh
+
 volumes:
   kafka-data:
+  serving-db:
+  superset-home:

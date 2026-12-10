@@ -1,0 +1,6 @@
+# Export of Gold aggregates to Postgres for Superset (src/analytics/export_serving.py).
+pandas==2.3.3
+pyarrow==21.0.0
+SQLAlchemy==2.0.44
+psycopg[binary]==3.2.12
+pytest
