@@ -66,3 +66,16 @@ def test_dag_graph():
     assert set(dag.task_ids) == {*chain, "select_mode", "sample_gold"}
     for previous, next_task in zip(chain, chain[1:]):
         assert previous in dag.get_task(next_task).upstream_task_ids
+
+
+def test_model_ready_runs_through_the_airflow_invocation_path(monkeypatch):
+    pytest.importorskip("airflow.sdk")
+    from src.orchestration.dags.vols_batch import vols_batch
+
+    calls = []
+    monkeypatch.setattr(pipeline, "run_stage", lambda stage, value: calls.append((stage, value)))
+    task = vols_batch().get_task("model_ready")
+    task.op_args = ("mlflow-run-id",)  # what Airflow resolves from the train_gbt XCom
+    # Airflow merges the context into the call kwargs, so a parameter named like a context key is rejected.
+    task.execute({"run_id": "dag-run-id", "params": {}})
+    assert calls == [("model_ready", "mlflow-run-id")]

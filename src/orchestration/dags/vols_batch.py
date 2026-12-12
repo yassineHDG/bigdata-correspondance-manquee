@@ -37,8 +37,8 @@ def vols_batch():
         pipeline.check_silver(Path(root))
 
     @task
-    def model_ready(run_id):
-        pipeline.run_stage("model_ready", run_id)
+    def model_ready(mlflow_run_id):
+        pipeline.run_stage("model_ready", mlflow_run_id)
 
     @task.short_circuit
     def parity_requested():

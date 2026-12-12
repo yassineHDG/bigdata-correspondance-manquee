@@ -127,6 +127,10 @@ Copier `.env.example` vers `.env` si nécessaire et renseigner `AIRFLOW_DB_PASSW
 le répertoire `data/` est accessible en écriture par cet UID. Sous Docker Desktop,
 garder la valeur par défaut si le montage est accessible.
 
+Prérequis découvert pendant la recette : quand `data/` est sur un disque Windows monté,
+`AIRFLOW_UID=1000` est obligatoire. Sans cela, la tâche `bronze` échoue avec
+`chmod ... Operation not permitted`.
+
 ```bash
 docker compose --profile airflow config --quiet
 docker compose --profile airflow build airflow-init
