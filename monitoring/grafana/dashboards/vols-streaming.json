@@ -24,7 +24,7 @@
     {"id": 6, "type": "timeseries", "title": "Spark Structured Streaming - débit d'entrée et de traitement", "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
      "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
      "targets": [
-       {"expr": "{__name__=~\"metrics_vols_driver_spark_streaming_.*inputRate_total.*\"}", "legendFormat": "entrée", "refId": "A"},
-       {"expr": "{__name__=~\"metrics_vols_driver_spark_streaming_.*processingRate_total.*\"}", "legendFormat": "traitement", "refId": "B"}]}
+       {"expr": "{__name__=~\"metrics_vols_driver_spark_streaming_.*inputRate_total_Value\"}", "legendFormat": "entrée", "refId": "A"},
+       {"expr": "{__name__=~\"metrics_vols_driver_spark_streaming_.*processingRate_total_Value\"}", "legendFormat": "traitement", "refId": "B"}]}
   ]
 }

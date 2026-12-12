@@ -176,7 +176,7 @@ def main():
             query_id = json.loads((checkpoint / "metadata").read_text(encoding="utf-8"))["id"]
             write_batch(batch, number, pairs, flights, model, weight, threshold, output, provenance, query_id)
 
-        writer = (departure_stream(records, settings["watermark_delay"]).writeStream
+        writer = (departure_stream(records, settings["watermark_delay"]).writeStream.queryName("vols_scoring")
                   .option("checkpointLocation", str(checkpoint)).foreachBatch(handle))
         trigger = {"availableNow": True} if args.available_now else {"processingTime": settings["trigger_interval"]}
         writer.trigger(**trigger).start().awaitTermination()
