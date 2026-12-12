@@ -24,3 +24,44 @@ def test_sample_matches_the_manifest_totals():
     out = daily_hub_risk(pd.read_parquet(SAMPLE))
     assert out["pairs"].sum() == 5000
     assert out["missed_pairs"].sum() == 162
+
+
+@pytest.fixture()
+def spark():
+    pytest.importorskip("delta")
+    from src.lakehouse.bronze import spark_session
+
+    session = spark_session("1g")
+    yield session
+    session.stop()
+
+
+@pytest.mark.skipif(not SAMPLE.exists(), reason="frozen Gold sample absent")
+def test_delta_gold_gives_the_same_aggregate_as_the_sample_path(spark, tmp_path):
+    from src.analytics.export_serving import read_daily_hub_risk
+
+    delta = tmp_path / "ml_connection_features"
+    spark.read.parquet(str(SAMPLE)).write.format("delta").save(str(delta))
+    expected = read_daily_hub_risk(SAMPLE).sort_values(["day", "hub", "split"], ignore_index=True)
+    got = read_daily_hub_risk(delta, "1g")
+    pd.testing.assert_frame_equal(got, expected)
+    assert list(got.columns) == ["day", "hub", "split", "pairs", "labelled_pairs", "missed_pairs", "missed_rate"]
+
+
+@pytest.mark.skipif(not SAMPLE.exists(), reason="frozen Gold sample absent")
+def test_cli_loads_the_sample_and_a_cube_folder(spark, tmp_path, monkeypatch):
+    import sqlite3
+    import sys
+
+    from src.analytics import export_serving
+    from src.analytics.cube import write_cube
+
+    cube = tmp_path / "cube" / "test"
+    write_cube(spark.read.parquet(str(SAMPLE)), cube, ("test",))
+    db = tmp_path / "serving.db"
+    monkeypatch.setattr(sys, "argv", ["export_serving", "--gold", str(SAMPLE), "--cube", str(cube),
+                                      "--url", f"sqlite:///{db.as_posix()}"])
+    export_serving.main()
+    with sqlite3.connect(db) as connection:
+        assert connection.execute("select sum(pairs), sum(missed_pairs) from daily_hub_risk").fetchone() == (5000, 162)
+        assert connection.execute("select count(*) from risk_cube").fetchone()[0] > 0
