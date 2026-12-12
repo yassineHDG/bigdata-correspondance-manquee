@@ -140,6 +140,16 @@ services:
   prometheus:
     image: prom/prometheus:v3.5.0
     profiles: [monitoring]
+    environment:
+      SPARK_METRICS_TARGET: ${SPARK_METRICS_TARGET:-host.docker.internal:4040}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        sed "s|SPARK_METRICS_TARGET|$$SPARK_METRICS_TARGET|" /etc/prometheus/prometheus.yml > /tmp/prometheus.yml
+        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on: [kafka-exporter]

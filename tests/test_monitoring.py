@@ -24,3 +24,12 @@ def test_monitoring_services_use_their_own_profile_and_stay_local():
 def test_prometheus_scrapes_kafka_and_spark():
     config = yaml.safe_load((ROOT / "monitoring/prometheus.yml").read_text())
     assert {job["job_name"] for job in config["scrape_configs"]} == {"kafka", "spark-streaming"}
+
+
+def test_spark_target_is_configurable():
+    config = yaml.safe_load((ROOT / "monitoring/prometheus.yml").read_text())
+    spark = next(job for job in config["scrape_configs"] if job["job_name"] == "spark-streaming")
+    assert spark["static_configs"][0]["targets"] == ["SPARK_METRICS_TARGET"]
+    prometheus = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["prometheus"]
+    assert prometheus["environment"]["SPARK_METRICS_TARGET"].startswith("${SPARK_METRICS_TARGET:-")
+    assert "SPARK_METRICS_TARGET" in " ".join(prometheus["entrypoint"])
