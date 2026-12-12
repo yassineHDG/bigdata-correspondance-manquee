@@ -13,7 +13,7 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 | Lakehouse et qualité | `src/lakehouse/`, `src/lakehouse/quality/` | Tables Delta interrogeables et rapport Great Expectations |
 | Analytics | `src/analytics/cube_queries.sql`, `src/analytics/cube.py` | Requêtes Spark SQL sur Gold, agrégats dans `data/gold/cube/` |
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |
-| MLOps | `src/orchestration/dags/`, MLflow | DAG visible et runs comparables |
+| MLOps (§2, §7, §8) | [DAG Airflow](../README.md#dag-airflow) et [MLflow](../README.md#exécution-complète-sur-la-machine-de-a) | [Graphe et garde-fous](../tests/test_airflow_dag.py), mode échantillon Gold et recette complète avec co-signature A+C. |
 | Restitution | Superset, Grafana, `api/`, `frontend/` | Trois restitutions démontrables en direct |
 | Gouvernance | `docs/`, rapport technique | Dictionnaire de données, sécurité et chapitre RGPD |
 

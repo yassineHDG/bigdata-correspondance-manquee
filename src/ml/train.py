@@ -15,6 +15,7 @@ Order of a run (CDC §6, complication 3):
 If no threshold reaches the precision floor on valid, the run stops before
 test: another rule needs an explicit team decision. Short runs
 (--train-fraction < 1) only time train and valid and never score test.
+Use --skip-test-eval to train on all train rows without scoring test.
 """
 
 import argparse
@@ -165,7 +166,7 @@ def run_classifier(df, tracker=None, train_fraction=1.0, seed=42, min_precision=
                    evaluate_test=True):
     """Fit, choose the threshold on valid, log it, then evaluate test once.
 
-    With evaluate_test=False (short timing runs) the test split is never scored.
+    With evaluate_test=False the test split is never scored.
     """
     tracker = tracker or _NullTracker()
     # Unlabelled pairs (missed is null) are excluded from training and metrics.
@@ -298,10 +299,14 @@ def main():
     parser.add_argument("--train-fraction", type=float, default=1.0,
                         help="stratified share of train rows for a timing run; valid stays "
                              "complete and test is not scored when below 1")
+    parser.add_argument("--skip-test-eval", action="store_true",
+                        help="stop after validation without scoring the test split")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--register", action="store_true",
                         help=f"register the model as {REGISTERED_MODEL} in the Model Registry")
     args = parser.parse_args()
+    if args.register and args.skip_test_eval:
+        parser.error("--register cannot be combined with --skip-test-eval")
     if args.register and args.train_fraction != 1:
         parser.error("--register requires the full train split (--train-fraction 1)")
 
@@ -336,7 +341,8 @@ def main():
             mlflow.log_dict({"categorical": CATEGORICAL_FEATURES, "numeric": NUMERIC_FEATURES},
                             "features.json")
             model, metrics = run_classifier(df, MlflowTracker(mlflow), args.train_fraction,
-                                            args.seed, evaluate_test=args.train_fraction == 1)
+                                            args.seed, evaluate_test=args.train_fraction == 1
+                                            and not args.skip_test_eval)
             mlflow.log_metric("total_seconds", time.time() - start)
             mlflow.spark.log_model(
                 model, "model",
