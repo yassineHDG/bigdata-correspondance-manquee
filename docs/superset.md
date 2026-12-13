@@ -34,17 +34,18 @@ Aucun critère n'est validé tant que ces étapes n'ont pas été faites sur la 
 L'export lit la Gold du run au format Delta avec Spark, à son dernier snapshot (la version est affichée), agrège par jour UTC, hub et split, puis ne transfère que les agrégats vers Postgres. La Gold n'est jamais chargée en mémoire dans pandas. Si `--gold` n'est pas une table Delta (échantillon Parquet), pandas est utilisé.
 
 ```powershell
+$run = "data/airflow/runs/<hash>"   # remplacer <hash> par le dossier du run (voir docs/monitoring.md)
 docker compose --profile superset up -d --build --wait
-python -m src.analytics.export_serving --gold <run>/gold/ml_connection_features --spark-memory 4g
+python -m src.analytics.export_serving --gold "$run/gold/ml_connection_features" --spark-memory 4g
 python docker/superset/provision.py
 ```
 
-`<run>` est `data/airflow/runs/<hash>/` (voir `docs/monitoring.md`). Java et `requirements-ml.txt` sont nécessaires pour la lecture Delta.
+`$run` est la racine du run Airflow, `data/airflow/runs/<hash>/` (voir `docs/monitoring.md`) ; la variable est à redéfinir dans chaque nouveau terminal PowerShell. Java et `requirements-ml.txt` sont nécessaires pour la lecture Delta.
 
-Option séparée : le cube. `--cube` attend le dossier qui contient `risk_cube/`, soit `<run>/gold/cube/<splits>` (`train` par défaut), écrit par `python -m src.analytics.cube`.
+Option séparée : le cube. `--cube` attend le dossier qui contient `risk_cube/`, soit `$run/gold/cube/<splits>` (`train` par défaut), écrit par `python -m src.analytics.cube`.
 
 ```powershell
-python -m src.analytics.export_serving --gold <run>/gold/ml_connection_features --cube <run>/gold/cube/train
+python -m src.analytics.export_serving --gold "$run/gold/ml_connection_features" --cube "$run/gold/cube/train"
 ```
 
 Résultats attendus :
