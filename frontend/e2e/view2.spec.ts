@@ -5,6 +5,7 @@ const captureDir = process.env.VOLS_CAPTURE_DIR
 
 test('vue 2 : détail, valeurs, importance globale, suggestions non vérifiées', async ({ page }, info) => {
   await page.goto('/')
+  await page.locator('.row').first().click()
   await page.getByRole('link', { name: 'Voir le détail' }).click()
   await expect(page).toHaveURL(/#\/connexion\//)
   await expect(page.getByRole('note')).toContainText('passagers fictifs')

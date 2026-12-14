@@ -1,5 +1,5 @@
 import { TabBar } from 'glisse'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getMeta, type Connection, type Level, type Meta } from './api'
 import { Banner } from './Banner'
 import { ConnectionGroup } from './ConnectionList'
@@ -7,7 +7,7 @@ import { LEVELS, LEVEL_LABEL } from './levels'
 import { DetailView } from './DetailView'
 import { HubsView } from './HubsView'
 import { ViewNav } from './ViewNav'
-import { ScorePanel } from './ScorePanel'
+import { RouteSheet } from './RouteSheet'
 import { useCounts } from './useCounts'
 import { useGroup } from './useGroup'
 import { utcTime } from './format'
@@ -51,6 +51,11 @@ export default function App() {
     if (route.hub) setHub(route.hub)
   }, [route.hub])
 
+  // Quitter la liste (détail, aéroports) ferme la fenêtre : elle ne doit pas rouvrir au retour.
+  useEffect(() => {
+    if (route.detailId !== null || route.airports) setSelected(null)
+  }, [route.detailId, route.airports])
+
   useEffect(() => {
     const controller = new AbortController()
     getMeta(controller.signal).then(setMeta).catch(() => undefined)
@@ -72,12 +77,6 @@ export default function App() {
     })),
   ]
   const visible = LEVELS.filter((level) => filter === 'all' || filter === level)
-
-  const current = useMemo(() => {
-    const all = visible.flatMap((level) => groups[level].items)
-    return all.find((c) => c.connection_id === selected?.connection_id) ?? all[0] ?? null
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, filter, high.items, medium.items, low.items])
 
   const asOf = [high, medium, low].find((g) => g.asOf)?.asOf ?? null
 
@@ -134,28 +133,20 @@ export default function App() {
       <nav className="tabs" aria-label="Niveau de risque">
         <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
       </nav>
-      <div className="layout">
-        <div className="lists">
-          {visible.map((level) => (
-            <ConnectionGroup
-              key={level}
-              level={level}
-              group={groups[level]}
-              selectedId={current?.connection_id ?? null}
-              proposed={proposed}
-              onSelect={setSelected}
-            />
-          ))}
-        </div>
-        <ScorePanel
-          connection={current}
-          proposed={current ? proposed.has(current.connection_id) : false}
-          onPropose={propose}
-          onWithdraw={withdraw}
-        />
+      <div className="lists">
+        {visible.map((level) => (
+          <ConnectionGroup key={level} level={level} group={groups[level]} proposed={proposed} onSelect={setSelected} />
+        ))}
       </div>
       </main>
       )}
+      <RouteSheet
+        connection={selected}
+        proposed={selected ? proposed.has(selected.connection_id) : false}
+        onPropose={propose}
+        onWithdraw={withdraw}
+        onClose={() => setSelected(null)}
+      />
     </div>
   )
 }

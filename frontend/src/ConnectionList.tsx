@@ -1,17 +1,16 @@
 import type { Connection, Level } from './api'
-import { flightName, flightRoute, minutes, percent } from './format'
+import { connectionRoute, flightName, minutes, percent } from './format'
 import { LEVEL_LABEL, LevelIcon } from './levels'
 import type { Group } from './useGroup'
 
 interface Props {
   level: Level
   group: Group
-  selectedId: string | null
   proposed: ReadonlySet<string>
   onSelect: (c: Connection) => void
 }
 
-export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }: Props) {
+export function ConnectionGroup({ level, group, proposed, onSelect }: Props) {
   const headingId = `group-${level}`
   return (
     <section className="group" aria-labelledby={headingId} data-level-group={level}>
@@ -34,8 +33,7 @@ export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }
       {group.status === 'ready' && group.items.length > 0 && (
         <>
           <div className="columns" aria-hidden="true">
-            <span>Vol entrant</span>
-            <span>Vol sortant</span>
+            <span>Correspondance</span>
             <span>Marge estimée</span>
             <span>Probabilité estimée</span>
           </div>
@@ -46,20 +44,18 @@ export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }
                   type="button"
                   className="row"
                   data-level={c.level}
-                  aria-pressed={c.connection_id === selectedId}
+                  aria-haspopup="dialog"
                   onClick={() => onSelect(c)}
                 >
                   <span className="cell leg">
-                    <strong>{flightRoute(c.in_flight)}</strong>
-                    <span className="sub">{flightName(c.in_flight)}</span>
-                  </span>
-                  <span className="cell leg">
-                    <strong>{flightRoute(c.out_flight)}</strong>
-                    <span className="sub">{flightName(c.out_flight)}</span>
+                    <strong>{connectionRoute(c)}</strong>
+                    <span className="sub">
+                      {flightName(c.in_flight)} puis {flightName(c.out_flight)}
+                    </span>
                   </span>
                   <span className="cell">
                     <strong>{minutes(c.layover_margin_min)}</strong>
-                    <span className="sub">{c.hub}</span>
+                    <span className="sub">à {c.hub}</span>
                   </span>
                   <span className="cell score">
                     <strong>{percent(c.score)}</strong>

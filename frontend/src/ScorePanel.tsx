@@ -1,4 +1,4 @@
-import { Button, Glass } from 'glisse'
+import { Button } from 'glisse'
 import type { Connection } from './api'
 import { flightName, flightRoute, minutes, percent, utcTime } from './format'
 import { LevelBadge } from './levels'
@@ -11,10 +11,10 @@ interface Props {
   detailLink?: boolean
 }
 
-// Glass est réservé à ce panneau et à la barre d'onglets. Le texte repose sur une couche pleine.
+// Le panneau des chiffres : probabilité, niveau, action, fenêtre de correspondance.
 export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detailLink = true }: Props) {
   return (
-    <Glass className="panel-glass">
+    <>
       <aside key={connection?.connection_id} className="panel" aria-label="Correspondance sélectionnée" data-level={connection?.level}>
         {!connection ? (
           <p>Sélectionner une correspondance dans la liste.</p>
@@ -27,10 +27,9 @@ export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detail
               <p className="big" data-testid="panel-score">
                 {percent(connection.score)}
               </p>
-              <svg className="arc" viewBox="0 0 96 56" aria-hidden="true" focusable="false">
-                <path className="track" d="M8 52A40 40 0 0 1 88 52" pathLength="100" strokeDasharray="100 100" />
-                <path className="fill" d="M8 52A40 40 0 0 1 88 52" pathLength="100" strokeDasharray={`${Math.round(connection.score * 100)} 100`} />
-              </svg>
+              <span className="meter" aria-hidden="true">
+                <span style={{ transform: `scaleX(${connection.score})` }} />
+              </span>
             </div>
             <p className="caption">probabilité estimée de correspondance manquée, calculée par le modèle</p>
             <LevelBadge level={connection.level} />
@@ -71,6 +70,6 @@ export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detail
           </>
         )}
       </aside>
-    </Glass>
+    </>
   )
 }

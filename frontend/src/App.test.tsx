@@ -19,6 +19,13 @@ const page = (items: Connection[], total = items.length, next: string | null = n
 
 let calls: string[]
 
+// La fenêtre de la correspondance s'ouvre au clic sur une ligne.
+async function openFirstRow() {
+  const high = await screen.findByRole('region', { name: 'Risque élevé' })
+  await userEvent.click(high.querySelector('.row') as HTMLElement)
+  return screen.findByRole('dialog')
+}
+
 function mockApi(overrides: Partial<Record<Level, Page>> = {}) {
   const pages: Record<Level, Page> = {
     high: page([connection('01', 'high', 0.52), connection('02', 'high', 0.2)], 1041, 'next-high'),
@@ -52,6 +59,7 @@ describe('vue « Correspondances en danger »', () => {
   it('n\'emploie jamais « Rebooker » ni « sûr », et nomme le bouton « Proposer à l\'opérateur »', async () => {
     mockApi()
     const { container } = render(<App />)
+    await openFirstRow()
     await screen.findByRole('button', { name: /Proposer à l'opérateur/ })
     const text = container.textContent ?? ''
     expect(text).not.toMatch(/rebook|réserv(er|ez)\b|\bsûr/i)
@@ -63,6 +71,7 @@ describe('vue « Correspondances en danger »', () => {
     mockApi()
     render(<App />)
     await screen.findByText('Risque faible', { selector: 'h2' })
+    await openFirstRow()
     expect(screen.getAllByText('Probabilité estimée').length).toBeGreaterThan(0)
     expect(screen.getByTestId('panel-score').closest('aside')).toHaveTextContent('probabilité estimée')
   })
@@ -94,6 +103,7 @@ describe('vue « Correspondances en danger »', () => {
   it('« Proposer à l\'opérateur » n\'écrit rien : aucune requête hors GET, et la proposition se retire', async () => {
     mockApi()
     render(<App />)
+    await openFirstRow()
     await userEvent.click(await screen.findByRole('button', { name: "Proposer à l'opérateur" }))
     expect(await screen.findByRole('status')).toHaveTextContent("Proposée à l'opérateur")
     expect(calls.every((c) => c.startsWith('GET '))).toBe(true)
@@ -127,9 +137,22 @@ describe('vue « Correspondances en danger »', () => {
     expect(row.querySelector('.gauge')).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('ouvre une fenêtre avec la carte du trajet, colorée par niveau, et la ferme avec Échap', async () => {
+    mockApi()
+    render(<App />)
+    const dialog = await openFirstRow()
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    const map = within(dialog).getByRole('img', { name: /Carte du trajet JFK, ATL, LAX, risque élevé/ })
+    expect(map.closest('figure')).toHaveAttribute('data-level', 'high')
+    expect(within(dialog).getAllByText('Risque élevé').length).toBeGreaterThan(0)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
   it('montre la fenêtre de correspondance : arrivée, marge au centre, départ', async () => {
     mockApi()
     render(<App />)
+    await openFirstRow()
     const timeline = await screen.findByRole('list', { name: 'Fenêtre de correspondance' })
     const items = [...timeline.querySelectorAll('li')].map((li) => li.textContent)
     expect(items[0]).toMatch(/^Arrivée à ATL/)
