@@ -5,6 +5,8 @@ import { Banner } from './Banner'
 import { ConnectionGroup } from './ConnectionList'
 import { LEVELS, LEVEL_LABEL } from './levels'
 import { DetailView } from './DetailView'
+import { HubsView } from './HubsView'
+import { ViewNav } from './ViewNav'
 import { ScorePanel } from './ScorePanel'
 import { useGroup } from './useGroup'
 import { utcTime } from './format'
@@ -12,18 +14,28 @@ import { utcTime } from './format'
 type Filter = 'all' | Level
 
 // Routage par ancre : #/connexion/<identifiant>. Le bouton Retour du navigateur fonctionne (loi de Jakob).
-function useDetailId(): string | null {
-  const read = () => {
-    const match = /^#\/connexion\/(.+)$/.exec(window.location.hash)
-    return match ? decodeURIComponent(match[1]) : null
-  }
-  const [id, setId] = useState(read)
+// #/aeroports : vue des aéroports. #/?hub=ATL : liste filtrée sur un aéroport.
+interface Route {
+  detailId: string | null
+  airports: boolean
+  hub: string | null
+}
+
+function readRoute(): Route {
+  const hash = window.location.hash
+  const detail = /^#\/connexion\/(.+)$/.exec(hash)
+  const hub = /^#\/\?hub=([A-Za-z0-9]+)$/.exec(hash)
+  return { detailId: detail ? decodeURIComponent(detail[1]) : null, airports: hash === '#/aeroports', hub: hub ? hub[1] : null }
+}
+
+function useRoute(): Route {
+  const [route, setRoute] = useState(readRoute)
   useEffect(() => {
-    const onChange = () => setId(read())
+    const onChange = () => setRoute(readRoute())
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
-  return id
+  return route
 }
 
 const TABS = [
@@ -32,11 +44,16 @@ const TABS = [
 ]
 
 export default function App() {
+  const route = useRoute()
   const [meta, setMeta] = useState<Meta | null>(null)
-  const [hub, setHub] = useState('')
+  const [hub, setHub] = useState(() => readRoute().hub ?? '')
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Connection | null>(null)
   const [proposed, setProposed] = useState<ReadonlySet<string>>(new Set())
+
+  useEffect(() => {
+    if (route.hub) setHub(route.hub)
+  }, [route.hub])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -44,8 +61,8 @@ export default function App() {
     return () => controller.abort()
   }, [])
 
-  const detailId = useDetailId()
-  const listing = detailId === null
+  const detailId = route.detailId
+  const listing = detailId === null && !route.airports
   const high = useGroup('high', hub, listing && (filter === 'all' || filter === 'high'))
   const medium = useGroup('medium', hub, listing && (filter === 'all' || filter === 'medium'))
   const low = useGroup('low', hub, listing && (filter === 'all' || filter === 'low'))
@@ -78,6 +95,16 @@ export default function App() {
       </div>
     )
 
+  if (route.airports)
+    return (
+      <div className="app" data-glisse-backdrop>
+        <header className="site">
+          <Banner />
+        </header>
+        <HubsView />
+      </div>
+    )
+
   return (
     <div className="app" data-glisse-backdrop>
       <header className="site">
@@ -92,6 +119,7 @@ export default function App() {
             {asOf ? ` Horloge du rejeu : ${utcTime(asOf)}.` : ''}
           </p>
         </div>
+        <ViewNav current="connections" />
         <label className="hub">
           <span>Aéroport</span>
           <select value={hub} onChange={(event) => setHub(event.target.value)}>
