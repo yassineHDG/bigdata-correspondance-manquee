@@ -1,20 +1,20 @@
 :root {
-  /* Tableau d'opérations : gris froid, encre, un bleu nuit dominant, un rouge de signal. */
+  /* Une seule fenêtre noire, filets fins, blanc pour l'accent, trois teintes de niveau réglées pour le noir. */
   --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
   --font-data: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
-  --bg: #e8ecef;
-  --surface: #ffffff;
-  --ink: #0e1a21;
-  --ink-soft: #384650;
-  --line: #bfc9d0;
-  --brand: #12304a;
-  --on-brand: #ffffff;
-  --signal: #b3261e;
-  --amber: #854d00;
-  --slate: #285a7a;
-  --wash: #dde5ea;
-  --focus: #12304a;
-  --radius: 6px;
+  --bg: #000000;
+  --surface: #0b0b0c;
+  --ink: #ffffff;
+  --ink-soft: #a8a8ad;
+  --line: #2b2b2f;
+  --brand: #ffffff;
+  --on-brand: #000000;
+  --signal: #ff6b5f;
+  --amber: #f2b24c;
+  --slate: #6fb7e8;
+  --wash: #17171a;
+  --focus: #ffffff;
+  --radius: 14px;
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
   --space: 16px;
 }
@@ -34,7 +34,7 @@ body {
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.45;
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 h1,
@@ -48,9 +48,10 @@ ul {
 }
 
 h1 {
-  font-size: 2rem;
+  font-size: clamp(2rem, 3.4vw, 2.75rem);
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
 }
 
 h2 {
@@ -80,9 +81,10 @@ h2 {
 
 .banner {
   padding: 12px var(--space);
-  background: var(--ink);
-  color: var(--on-brand);
-  font-weight: 600;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 500;
   text-align: center;
 }
 
@@ -347,7 +349,7 @@ h2 {
 
 .panel .big {
   font-family: var(--font-data);
-  font-size: 3.5rem;
+  font-size: 3rem;
   font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
