@@ -5,6 +5,7 @@
 !requirements-*.txt
 !api
 !config/model_importance_v1.json
+!config/thresholds.yaml
 !frontend
 !docker/web/nginx.conf
 **/__pycache__

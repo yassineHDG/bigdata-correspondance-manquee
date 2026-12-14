@@ -41,6 +41,11 @@ def to_item(row, extra: dict, flights, high_min: float) -> ConnectionItem:
         layover_margin_min=extra.get("layover_margin_min"), in_flight=in_flight, out_flight=out_flight)
 
 
+def once(frame):
+    """One row per connection, the earliest decision; sorted first so the choice never depends on file order."""
+    return frame.sort_values([TIME, "connection_id"], kind="stable").drop_duplicates("connection_id")
+
+
 def create_app(data_dir: Path | None = None, importance_file: Path | None = None,
                validation_file: Path | None = None) -> FastAPI:
     store = Store(data_dir or os.environ.get("VOLS_API_DATA_DIR", ROOT / "data" / "api"),
@@ -82,7 +87,7 @@ def create_app(data_dir: Path | None = None, importance_file: Path | None = None
         if as_of.tzinfo is None:
             as_of = as_of.replace(tzinfo=timezone.utc)
         frame = table.to_pandas()
-        frame = frame[frame[TIME] <= as_of].drop_duplicates("connection_id")
+        frame = once(frame[frame[TIME] <= as_of])
         if hub:
             frame = frame[frame["hub"] == hub]
         if level:
@@ -121,7 +126,7 @@ def create_app(data_dir: Path | None = None, importance_file: Path | None = None
         def today(frame):
             return frame[(frame[TIME] <= as_of) & (frame[TIME].dt.tz_convert("UTC").dt.date == day)]
 
-        scores = today(table.to_pandas().drop_duplicates("connection_id"))
+        scores = today(once(table.to_pandas()))
         cols = store.columns(FEATURES, ["connection_id", "route_arr_delay_mean_30d", "hub_hour_dep_delay_rate_30d"])
         if cols is not None:
             scores = scores.merge(cols.to_pandas().drop_duplicates("connection_id"), on="connection_id", how="left")
@@ -130,7 +135,7 @@ def create_app(data_dir: Path | None = None, importance_file: Path | None = None
                 scores[column] = None
         alerts = store.columns(ALERTS, ["connection_id", "hub", TIME])
         if alerts is not None:
-            alerts = alerts.to_pandas().drop_duplicates("connection_id")
+            alerts = once(alerts.to_pandas())
             if alerts[TIME].dt.tz is None:
                 alerts[TIME] = alerts[TIME].dt.tz_localize("UTC")
             alert_counts = today(alerts).groupby("hub").size()
@@ -168,7 +173,7 @@ def create_app(data_dir: Path | None = None, importance_file: Path | None = None
             raise HTTPException(503, "connection_scores not found")
         if not table.num_rows:
             raise HTTPException(404, "Unknown connection")
-        return next(table.to_pandas().drop_duplicates("connection_id").itertuples())
+        return next(once(table.to_pandas()).itertuples())
 
     @app.get("/api/v1/connections/{connection_id}", response_model=ConnectionDetail)
     def connection(connection_id: str):
