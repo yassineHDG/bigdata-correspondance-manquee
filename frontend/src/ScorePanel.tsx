@@ -15,7 +15,7 @@ interface Props {
 export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detailLink = true }: Props) {
   return (
     <Glass className="panel-glass">
-      <aside className="panel" aria-label="Correspondance sélectionnée" data-level={connection?.level}>
+      <aside key={connection?.connection_id} className="panel" aria-label="Correspondance sélectionnée" data-level={connection?.level}>
         {!connection ? (
           <p>Sélectionner une correspondance dans la liste.</p>
         ) : (
@@ -23,28 +23,17 @@ export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detail
             <h2>
               {flightName(connection.in_flight)} puis {flightName(connection.out_flight)}
             </h2>
-            <p className="big" data-testid="panel-score">
-              {percent(connection.score)}
-            </p>
+            <div className="hero">
+              <p className="big" data-testid="panel-score">
+                {percent(connection.score)}
+              </p>
+              <svg className="arc" viewBox="0 0 96 56" aria-hidden="true" focusable="false">
+                <path className="track" d="M8 52A40 40 0 0 1 88 52" pathLength="100" strokeDasharray="100 100" />
+                <path className="fill" d="M8 52A40 40 0 0 1 88 52" pathLength="100" strokeDasharray={`${Math.round(connection.score * 100)} 100`} />
+              </svg>
+            </div>
             <p className="caption">probabilité estimée de correspondance manquée, calculée par le modèle</p>
             <LevelBadge level={connection.level} />
-            <dl>
-              <dt>Arrivée à {connection.hub}</dt>
-              <dd>
-                {flightName(connection.in_flight)}, {flightRoute(connection.in_flight)}, prévue {utcTime(connection.in_flight?.scheduled_arrival ?? null)}
-              </dd>
-              <dt>Départ de {connection.hub}</dt>
-              <dd>
-                {flightName(connection.out_flight)}, {flightRoute(connection.out_flight)}, prévu {utcTime(connection.out_flight?.scheduled_departure ?? null)}
-              </dd>
-              <dt>Marge estimée</dt>
-              <dd>{minutes(connection.layover_margin_min)} au-delà du temps minimal de correspondance</dd>
-            </dl>
-            {detailLink && (
-              <a className="detail-link" href={`#/connexion/${encodeURIComponent(connection.connection_id)}`}>
-                Voir le détail
-              </a>
-            )}
             <div className="suggestion">
               <p>Le score est calculé. La suggestion reste à valider par un opérateur : aucune réservation n'est faite.</p>
               {proposed ? (
@@ -55,11 +44,30 @@ export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detail
                   </Button>
                 </>
               ) : (
-                <Button type="button" variant="filled" tint="var(--brand)" onClick={() => onPropose(connection.connection_id)}>
+                <Button type="button" variant="filled" tint="var(--btn)" onClick={() => onPropose(connection.connection_id)}>
                   Proposer à l'opérateur
                 </Button>
               )}
             </div>
+            <ol className="timeline" aria-label="Fenêtre de correspondance">
+              <li className="node">
+                <span className="term">Arrivée à {connection.hub}, prévue {utcTime(connection.in_flight?.scheduled_arrival ?? null)}</span>
+                <span className="what">{flightName(connection.in_flight)}, {flightRoute(connection.in_flight)}</span>
+              </li>
+              <li className="buffer">
+                <span className="buffer-badge">Marge estimée {minutes(connection.layover_margin_min)}</span>
+              </li>
+              <li className="node">
+                <span className="term">Départ de {connection.hub}, prévu {utcTime(connection.out_flight?.scheduled_departure ?? null)}</span>
+                <span className="what">{flightName(connection.out_flight)}, {flightRoute(connection.out_flight)}</span>
+              </li>
+            </ol>
+            <p className="caption">La marge se compte au-delà du temps minimal de correspondance.</p>
+            {detailLink && (
+              <a className="detail-link" href={`#/connexion/${encodeURIComponent(connection.connection_id)}`}>
+                Voir le détail
+              </a>
+            )}
           </>
         )}
       </aside>

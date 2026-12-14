@@ -1,6 +1,7 @@
 import type { Connection, Level } from './api'
 import { flightName, flightRoute, minutes, percent } from './format'
-import { LEVEL_LABEL, LevelBadge } from './levels'
+import { LEVEL_LABEL, LevelIcon } from './levels'
+import type { CSSProperties } from 'react'
 import type { Group } from './useGroup'
 
 interface Props {
@@ -16,7 +17,10 @@ export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }
   return (
     <section className="group" aria-labelledby={headingId} data-level-group={level}>
       <div className="group-head">
-        <h2 id={headingId}>{LEVEL_LABEL[level]}</h2>
+        <h2 id={headingId} className={`group-name level level-${level}`}>
+          <LevelIcon level={level} />
+          {LEVEL_LABEL[level]}
+        </h2>
         {group.status === 'ready' && <span className="count">{group.total.toLocaleString('fr-FR')} correspondances</span>}
       </div>
       {group.status === 'loading' && (
@@ -37,21 +41,22 @@ export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }
             <span>Probabilité estimée</span>
           </div>
           <ul className="rows">
-            {group.items.map((c) => (
-              <li key={c.connection_id}>
+            {group.items.map((c, index) => (
+              <li key={c.connection_id} style={{ '--i': Math.min(index, 8) } as CSSProperties}>
                 <button
                   type="button"
                   className="row"
+                  data-level={c.level}
                   aria-pressed={c.connection_id === selectedId}
                   onClick={() => onSelect(c)}
                 >
-                  <span className="cell">
-                    <strong>{flightName(c.in_flight)}</strong>
-                    <span className="sub">{flightRoute(c.in_flight)}</span>
+                  <span className="cell leg">
+                    <strong>{flightRoute(c.in_flight)}</strong>
+                    <span className="sub">{flightName(c.in_flight)}</span>
                   </span>
-                  <span className="cell">
-                    <strong>{flightName(c.out_flight)}</strong>
-                    <span className="sub">{flightRoute(c.out_flight)}</span>
+                  <span className="cell leg">
+                    <strong>{flightRoute(c.out_flight)}</strong>
+                    <span className="sub">{flightName(c.out_flight)}</span>
                   </span>
                   <span className="cell">
                     <strong>{minutes(c.layover_margin_min)}</strong>
@@ -59,7 +64,10 @@ export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }
                   </span>
                   <span className="cell score">
                     <strong>{percent(c.score)}</strong>
-                    <LevelBadge level={c.level} />
+                    <span className="gauge" aria-hidden="true">
+                      <span style={{ transform: `scaleX(${c.score})` }} />
+                    </span>
+                    <span className="sr-only">{LEVEL_LABEL[c.level]}</span>
                     {proposed.has(c.connection_id) && <span className="sub">Proposée à l'opérateur</span>}
                   </span>
                 </button>

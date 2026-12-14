@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { getHubs, type HubPage, type HubSummary } from './api'
 import { ratio, utcTime, value } from './format'
 import { LEVELS, LevelBadge } from './levels'
-import { ViewNav } from './ViewNav'
 
 const PAGE = 7
 
-function Row({ hub }: { hub: HubSummary }) {
+function Row({ hub, index }: { hub: HubSummary; index: number }) {
   return (
-    <li className="hub-row">
+    <li className="hub-row" style={{ '--i': Math.min(index, 8) } as CSSProperties}>
       <div className="hub-code">
         <strong>{hub.hub}</strong>
         <span>{hub.scored.toLocaleString('fr-FR')} correspondances</span>
@@ -81,7 +80,6 @@ export function HubsView() {
               : ''}
           </p>
         </div>
-        <ViewNav current="airports" />
       </div>
       {status === 'loading' && <p className="empty" role="status">Chargement des aéroports…</p>}
       {status === 'error' && <p className="empty">Donnée indisponible : l'API de lecture ne répond pas.</p>}
@@ -93,8 +91,8 @@ export function HubsView() {
             {page.alerts_source === 'scores' ? ' Alertes : comptées depuis les scores (table des alertes absente).' : ''}
           </p>
           <ul className="hubs">
-            {page.hubs.slice(0, shown).map((hub) => (
-              <Row key={hub.hub} hub={hub} />
+            {page.hubs.slice(0, shown).map((hub, index) => (
+              <Row key={hub.hub} hub={hub} index={index} />
             ))}
           </ul>
           {shown < page.hubs.length && (

@@ -64,7 +64,7 @@ describe('vue « Correspondances en danger »', () => {
     render(<App />)
     await screen.findByText('Risque faible', { selector: 'h2' })
     expect(screen.getAllByText('Probabilité estimée').length).toBeGreaterThan(0)
-    expect(screen.getByTestId('panel-score').nextElementSibling).toHaveTextContent('probabilité estimée')
+    expect(screen.getByTestId('panel-score').closest('aside')).toHaveTextContent('probabilité estimée')
   })
 
   it('porte chaque niveau par un libellé et une icône, pas par la couleur seule', async () => {
@@ -107,5 +107,33 @@ describe('vue « Correspondances en danger »', () => {
     await screen.findByRole('option', { name: 'ORD' })
     await userEvent.selectOptions(screen.getByLabelText('Aéroport'), 'ORD')
     await waitFor(() => expect(calls.some((c) => c.includes('hub=ORD') && c.includes('level=medium'))).toBe(true))
+  })
+
+  it('affiche les totaux par niveau dans le contrôle segmenté', async () => {
+    mockApi()
+    render(<App />)
+    expect(await screen.findByRole('tab', { name: /Risque élevé · 1\s041/ })).toBeInTheDocument()
+    expect(calls).toContain('GET /api/v1/connections?level=medium&limit=1')
+  })
+
+  it('ne répète pas le badge de niveau sur chaque ligne : titre de groupe avec icône, niveau lu par les lecteurs d\'écran', async () => {
+    mockApi()
+    render(<App />)
+    const high = await screen.findByRole('region', { name: 'Risque élevé' })
+    expect(high.querySelector('h2 svg')).not.toBeNull()
+    const row = high.querySelector('.row') as HTMLElement
+    expect(row.querySelector('.level')).toBeNull()
+    expect(row.querySelector('.sr-only')).toHaveTextContent('Risque élevé')
+    expect(row.querySelector('.gauge')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('montre la fenêtre de correspondance : arrivée, marge au centre, départ', async () => {
+    mockApi()
+    render(<App />)
+    const timeline = await screen.findByRole('list', { name: 'Fenêtre de correspondance' })
+    const items = [...timeline.querySelectorAll('li')].map((li) => li.textContent)
+    expect(items[0]).toMatch(/^Arrivée à ATL/)
+    expect(items[1]).toMatch(/^Marge estimée 12\smin/)
+    expect(items[2]).toMatch(/^Départ de ATL/)
   })
 })

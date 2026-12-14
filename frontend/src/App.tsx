@@ -8,6 +8,7 @@ import { DetailView } from './DetailView'
 import { HubsView } from './HubsView'
 import { ViewNav } from './ViewNav'
 import { ScorePanel } from './ScorePanel'
+import { useCounts } from './useCounts'
 import { useGroup } from './useGroup'
 import { utcTime } from './format'
 
@@ -38,11 +39,6 @@ function useRoute(): Route {
   return route
 }
 
-const TABS = [
-  { value: 'all', label: 'Tous les niveaux' },
-  ...LEVELS.map((level) => ({ value: level, label: LEVEL_LABEL[level] })),
-]
-
 export default function App() {
   const route = useRoute()
   const [meta, setMeta] = useState<Meta | null>(null)
@@ -67,6 +63,14 @@ export default function App() {
   const medium = useGroup('medium', hub, listing && (filter === 'all' || filter === 'medium'))
   const low = useGroup('low', hub, listing && (filter === 'all' || filter === 'low'))
   const groups = { high, medium, low }
+  const counts = useCounts(hub, listing)
+  const tabs = [
+    { value: 'all', label: 'Tous les niveaux' },
+    ...LEVELS.map((level) => ({
+      value: level,
+      label: counts[level] === undefined ? LEVEL_LABEL[level] : `${LEVEL_LABEL[level]} · ${counts[level]!.toLocaleString('fr-FR')}`,
+    })),
+  ]
   const visible = LEVELS.filter((level) => filter === 'all' || filter === level)
 
   const current = useMemo(() => {
@@ -95,21 +99,15 @@ export default function App() {
       </div>
     )
 
-  if (route.airports)
-    return (
-      <div className="app" data-glisse-backdrop>
-        <header className="site">
-          <Banner />
-        </header>
-        <HubsView />
-      </div>
-    )
-
   return (
     <div className="app" data-glisse-backdrop>
       <header className="site">
         <Banner />
       </header>
+      <ViewNav current={route.airports ? 'airports' : 'connections'} />
+      {route.airports ? (
+        <HubsView />
+      ) : (
       <main className="content">
       <div className="top">
         <div>
@@ -119,21 +117,22 @@ export default function App() {
             {asOf ? ` Horloge du rejeu : ${utcTime(asOf)}.` : ''}
           </p>
         </div>
-        <ViewNav current="connections" />
         <label className="hub">
           <span>Aéroport</span>
-          <select value={hub} onChange={(event) => setHub(event.target.value)}>
-            <option value="">Tous les aéroports</option>
-            {(meta?.hubs ?? []).map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
+          <span className="hub-select">
+            <select value={hub} onChange={(event) => setHub(event.target.value)}>
+              <option value="">Tous les aéroports</option>
+              {(meta?.hubs ?? []).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </span>
         </label>
       </div>
       <nav className="tabs" aria-label="Niveau de risque">
-        <TabBar className="level-tabs" items={TABS} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
+        <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
       </nav>
       <div className="layout">
         <div className="lists">
@@ -156,6 +155,7 @@ export default function App() {
         />
       </div>
       </main>
+      )}
     </div>
   )
 }
