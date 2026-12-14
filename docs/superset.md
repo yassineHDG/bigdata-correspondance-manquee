@@ -9,7 +9,7 @@ Table `daily_hub_risk` : une ligne par jour UTC de décision (`in_crs_dep_ts_utc
 ```powershell
 docker compose --profile superset up -d --build
 python -m src.analytics.export_serving --gold data/sample-gold/ml_connection_features
-python docker/superset/provision.py
+python "$PWD/docker/superset/provision.py"
 ```
 
 Superset : http://127.0.0.1:8088 (`admin`, mot de passe `SUPERSET_ADMIN_PASSWORD`, `admin` par défaut en local uniquement). Dépendances de l'export : `requirements-serving.txt`. `provision.py` est relançable sans créer de doublon.
@@ -37,10 +37,28 @@ L'export lit la Gold du run au format Delta avec Spark, à son dernier snapshot 
 $run = "data/airflow/runs/<hash>"   # remplacer <hash> par le dossier du run (voir docs/monitoring.md)
 docker compose --profile superset up -d --build --wait
 python -m src.analytics.export_serving --gold "$run/gold/ml_connection_features" --spark-memory 4g
-python docker/superset/provision.py
+python "$PWD/docker/superset/provision.py"
 ```
 
 `$run` est la racine du run Airflow, `data/airflow/runs/<hash>/` (voir `docs/monitoring.md`) ; la variable est à redéfinir dans chaque nouveau terminal PowerShell. Java et `requirements-ml.txt` sont nécessaires pour la lecture Delta.
+
+`provision.py` se lance par son chemin absolu : le chemin relatif a échoué chez Youssef (`FileNotFoundError`). `$PWD` vaut la racine du dépôt.
+
+### Export dans le conteneur `vols-airflow`
+
+L'export de la Gold complète tourne dans un conteneur de l'image `vols-airflow` (Java, Spark et Delta y sont déjà). Deux limites de l'image :
+
+- `psycopg` (et SQLAlchemy) n'y sont pas installés, et `/opt/vols-venv` n'est pas inscriptible par l'uid 1000.
+- L'adresse par défaut de la base (`127.0.0.1:5433`) vise l'hôte : dans le conteneur, passer `--url` ou `SERVING_DB_URL` avec l'adresse du service `serving-db` sur le réseau Compose.
+
+Choix : **documenter l'installation plutôt que modifier l'image.** L'image est celle de l'orchestration (#47, déjà fusionnée) et l'export est un usage ponctuel ; ajouter `psycopg` à chaque build Airflow pour cela n'est pas justifié. L'installation est à refaire à chaque lancement d'un conteneur jetable :
+
+```sh
+/opt/vols-venv/bin/pip install --target /tmp/pydeps -r requirements-serving.txt
+PYTHONPATH=/tmp/pydeps:/opt/vols /opt/vols-venv/bin/python -B -m src.analytics.export_serving --gold "$RUN/gold/ml_connection_features" --spark-memory 4g --url "postgresql+psycopg://vols:<mot de passe>@serving-db:5432/vols"
+```
+
+Si l'export devient une étape récurrente, l'ajout à l'image sera le bon endroit ; ce serait un changement séparé de l'orchestration.
 
 Option séparée : le cube. `--cube` attend le dossier qui contient `risk_cube/`, soit `$run/gold/cube/<splits>` (`train` par défaut), écrit par `python -m src.analytics.cube`.
 
@@ -57,3 +75,16 @@ Résultats attendus :
 Essayé sur l'échantillon seulement : le chemin Delta (table Delta écrite à partir de l'échantillon, résultat identique à celui de pandas) et `--cube` avec un cube généré depuis l'échantillon. Leur usage sur la Gold complète est à valider chez Youssef : durée, mémoire du driver et chemin exact du cube.
 
 Reste à vérifier après cette étape : les cinq critères listés plus haut et le temps de chargement du tableau sur la volumétrie complète.
+
+## Essai de recette sur la Gold complète (Youssef, #50 @ d61c6f6)
+
+| Mesure | Valeur |
+| --- | --- |
+| Paires lues (Gold du run Airflow) | 91 714 847 |
+| Export `daily_hub_risk` | 22 min 32 s |
+| Lignes de `daily_hub_risk` | 4 392 |
+| Taux global de correspondances ratées | 0,072556 |
+| Cube `train` (`python -m src.analytics.cube`, durée) | 16 min 8 s |
+| Lignes de `risk_cube` | 2 338 |
+
+L'export, `--cube` et le tableau de bord ont fonctionné. Limites connues : la mémoire du driver pendant l'export et le temps de chargement du tableau de bord n'ont pas été mesurés. Les cinq critères de #42 listés plus haut restent non couverts.
