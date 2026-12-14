@@ -24,7 +24,7 @@ interface Props {
   group: Group
   proposed: ReadonlySet<string>
   sort?: Sort
-  onSelect: (c: Connection) => void
+  onSelect: (c: Connection, from?: DOMRect) => void
 }
 
 export function ConnectionGroup({ level, group, proposed, sort = 'score', onSelect }: Props) {
@@ -57,7 +57,7 @@ export function ConnectionGroup({ level, group, proposed, sort = 'score', onSele
                   className="row"
                   data-level={c.level}
                   aria-haspopup="dialog"
-                  onClick={() => onSelect(c)}
+                  onClick={(event) => onSelect(c, event.currentTarget.getBoundingClientRect())}
                 >
                   <span className="cell leg">
                     <strong>{connectionRoute(c)}</strong>

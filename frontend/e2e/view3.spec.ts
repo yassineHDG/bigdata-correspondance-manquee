@@ -7,10 +7,10 @@ test('vue 3 : aéroports, niveaux, estimations, lien vers la liste filtrée', as
   const writes: string[] = []
   page.on('request', (request) => request.method() !== 'GET' && writes.push(request.method()))
   await page.goto('/')
-  await page.getByRole('link', { name: 'Aéroports' }).click()
+  await page.getByRole('link', { name: 'Aéroports', exact: true }).click()
   await expect(page).toHaveURL(/#\/aeroports$/)
   await expect(page.getByRole('note')).toContainText('passagers fictifs')
-  await expect(page.getByRole('link', { name: 'Aéroports' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Aéroports', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText(/estimations du modèle, pas des retards constatés/)).toBeVisible()
 
   const rows = page.locator('.hub-row')

@@ -1,11 +1,12 @@
 import { TabBar } from 'glisse'
 import { useEffect, useState } from 'react'
-import { getMeta, getValidation, type Connection, type HubSummary, type Level, type Meta, type Validation } from './api'
+import { getMeta, type Connection, type Meta, type Validation } from './api'
 import { ReplayBar } from './ReplayBar'
 import { ConnectionGroup, SORTS, type Sort } from './ConnectionList'
 import { useHubs } from './useHubs'
 import { LEVELS, LEVEL_LABEL } from './levels'
 import { DetailView } from './DetailView'
+import { ExposedCard, HubCard, ImportanceCard, Kpis, ModelCard, TimelineCard, useValidation, type Filter } from './Dashboard'
 import { HubMap } from './HubMap'
 import { HubsView } from './HubsView'
 import { ViewNav } from './ViewNav'
@@ -13,9 +14,7 @@ import { RouteSheet } from './RouteSheet'
 import { useCounts } from './useCounts'
 import { useGroup } from './useGroup'
 import { cityOf } from './usMap'
-import { decisionWindow, ratio, value } from './format'
-
-type Filter = 'all' | Level
+import { decisionWindow } from './format'
 
 // Routage par ancre : #/connexion/<identifiant>. Le bouton Retour du navigateur fonctionne (loi de Jakob).
 // #/aeroports : vue des aéroports. #/?hub=ATL : liste filtrée sur un aéroport.
@@ -45,13 +44,8 @@ function useRoute(): Route {
 // Contexte du modèle, lu dans l'API : seuil et niveaux. Précision et rappel de validation ne sont pas exposés par l'API.
 const pct2 = (v: number) => `${(v * 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0%`
 
-function ModelFooter({ meta }: { meta: Meta | null }) {
-  const [validation, setValidation] = useState<Validation | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    getValidation(controller.signal).then(setValidation).catch(() => undefined)
-    return () => controller.abort()
-  }, [])
+// Contexte du modèle, lu dans l'API : seuil, niveaux, précision et rappel de la validation.
+function ModelFooter({ meta, validation }: { meta: Meta | null; validation: Validation | null }) {
   if (!meta || typeof meta.threshold !== 'number') return null
   const n = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 3 })
   return (
@@ -71,52 +65,18 @@ function ModelFooter({ meta }: { meta: Meta | null }) {
   )
 }
 
-// Fiche de l'aéroport sélectionné sur la carte, ou du réseau entier. Rien n'est inventé : tout vient de /hubs.
-function HubSummaryCard({ hubs, hub }: { hubs: HubSummary[]; hub: string }) {
-  const one = hubs.find((h) => h.hub === hub)
-  if (hubs.length === 0) return null
-  const scored = hubs.reduce((n, h) => n + h.scored, 0)
-  const high = hubs.reduce((n, h) => n + h.high, 0)
-  const alerts = hubs.reduce((n, h) => n + h.alerts, 0)
-  const n = (v: number) => v.toLocaleString('fr-FR')
-  const stats: [string, string][] = one
-    ? [
-        ['Correspondances évaluées', n(one.scored)],
-        ['Part en risque élevé (estimée)', ratio(one.high_rate)],
-        ['Retard moyen des routes, 30 jours', value(one.mean_route_arr_delay_min, 'min')],
-        ['Départs en retard, 30 jours', ratio(one.mean_hub_dep_late_rate)],
-      ]
-    : [
-        ['Correspondances évaluées', n(scored)],
-        ['Part en risque élevé (estimée)', ratio(scored ? high / scored : null)],
-        ['Alertes émises', n(alerts)],
-        ['Aéroports', n(hubs.length)],
-      ]
-  return (
-    <section className="hubcard" aria-label="Résumé de l'aéroport">
-      <h2>{one ? `${one.hub} — ${cityOf(one.hub)}` : 'Tous les aéroports'}</h2>
-      <dl>
-        {stats.map(([label, figure]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{figure}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
 export default function App() {
   const route = useRoute()
   const [meta, setMeta] = useState<Meta | null>(null)
   const [hub, setHub] = useState(() => readRoute().hub ?? '')
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Connection | null>(null)
+  const [from, setFrom] = useState<DOMRect | null>(null)
   const [proposed, setProposed] = useState<ReadonlySet<string>>(new Set())
   const [sort, setSort] = useState<Sort>('score')
   const [clock, setClock] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
+  const validation = useValidation()
   // Sans horloge choisie, ou à la dernière décision, l'API répond à l'instant le plus récent du rejeu.
   const asOf = clock && meta && clock !== meta.decision_time_max ? clock : undefined
 
@@ -137,14 +97,12 @@ export default function App() {
 
   const detailId = route.detailId
   const listing = detailId === null && !route.airports
-  const high = useGroup('high', hub, listing && (filter === 'all' || filter === 'high'), asOf)
-  const medium = useGroup('medium', hub, listing && (filter === 'all' || filter === 'medium'), asOf)
-  const low = useGroup('low', hub, listing && (filter === 'all' || filter === 'low'), asOf)
+  const high = useGroup('high', hub, listing, asOf)
+  const medium = useGroup('medium', hub, listing, asOf)
+  const low = useGroup('low', hub, listing, asOf)
   const groups = { high, medium, low }
   const counts = useCounts(hub, listing, asOf)
   const hubs = useHubs(asOf)
-  const known = LEVELS.every((level) => counts[level] !== undefined)
-  const total = LEVELS.reduce((n, level) => n + (counts[level] ?? 0), 0)
   const tabs = [
     { value: 'all', label: 'Tous les niveaux' },
     ...LEVELS.map((level) => ({
@@ -154,7 +112,10 @@ export default function App() {
   ]
   const visible = LEVELS.filter((level) => filter === 'all' || filter === level)
 
-
+  const select = (c: Connection, rect?: DOMRect) => {
+    setFrom(rect ?? null)
+    setSelected(c)
+  }
   const propose = (id: string) => setProposed((s) => new Set(s).add(id))
   const withdraw = (id: string) =>
     setProposed((s) => {
@@ -162,9 +123,14 @@ export default function App() {
       next.delete(id)
       return next
     })
+  const replay = () => {
+    if (!meta?.decision_time_min) return
+    setClock(meta.decision_time_min)
+    setPlaying(true)
+  }
 
-  const nav = (
-    <>
+  const band = (
+    <div className={`band${listing ? ' band-home' : ''}`}>
       <ReplayBar meta={meta} clock={clock} setClock={setClock} playing={playing} setPlaying={setPlaying} />
       <header className="nav">
         <div className="nav-inner">
@@ -185,81 +151,89 @@ export default function App() {
           )}
         </div>
       </header>
-    </>
+      {listing && (
+        <section className="band-hero" aria-label="Présentation">
+          <div>
+            <h1>Correspondances en danger</h1>
+            <p>
+              Triées par probabilité estimée de correspondance manquée.
+              {meta ? ` ${decisionWindow(meta.decision_time_min, meta.decision_time_max)}.` : ''}
+            </p>
+          </div>
+          <div className="band-actions">
+            <button type="button" className="pill-ghost" onClick={replay}>
+              Revoir le rejeu
+            </button>
+            <a className="pill-solid" href="#/aeroports">
+              Voir les aéroports
+            </a>
+          </div>
+        </section>
+      )}
+    </div>
   )
 
   if (detailId !== null)
     return (
       <div className="app" data-glisse-backdrop>
-        {nav}
+        {band}
         <DetailView id={detailId} proposed={proposed.has(detailId)} onPropose={propose} onWithdraw={withdraw} />
-        <ModelFooter meta={meta} />
+        <ModelFooter meta={meta} validation={validation} />
       </div>
     )
 
   return (
     <div className="app" data-glisse-backdrop>
-      {nav}
+      {band}
       {route.airports ? (
         <HubsView asOf={asOf} />
       ) : (
-      <main className="content dash">
-      <div className="dash-left">
-        <section className="page-hero">
-          <h1>Correspondances en danger</h1>
-          <p>
-            Triées par probabilité estimée de correspondance manquée.
-            {meta ? ` ${decisionWindow(meta.decision_time_min, meta.decision_time_max)}.` : ''}
-          </p>
-        </section>
-        <dl className="kpis" aria-label="Chiffres clés de la sélection">
-          <div>
-            <dt>Correspondances</dt>
-            <dd>{known ? total.toLocaleString('fr-FR') : '…'}</dd>
+        <main className="content home">
+          <Kpis counts={counts} filter={filter} onFilter={setFilter} />
+          <div className="bento">
+            <div className="bento-left">
+            <section className="card card-map" aria-labelledby="map-title">
+              <h2 id="map-title">Où ça se passe</h2>
+              <p className="card-sub">Un clic sur un aéroport filtre la liste.</p>
+              <HubMap hub={hub} hubs={hubs} />
+            </section>
+            <TimelineCard meta={meta} clock={clock} setClock={setClock} />
+            </div>
+            <HubCard hubs={hubs} hub={hub} />
+            <ModelCard meta={meta} validation={validation} />
+            <ExposedCard items={high.items} onSelect={select} />
+            <ImportanceCard />
           </div>
-          <div>
-            <dt>Risque élevé</dt>
-            <dd>{known ? (counts.high ?? 0).toLocaleString('fr-FR') : '…'}</dd>
+          <div className="local">
+            <nav className="tabs" aria-label="Niveau de risque">
+              <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
+            </nav>
+            <label className="sort">
+              <span>Trier par</span>
+              <span className="hub-select">
+                <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+                  {SORTS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            </label>
           </div>
-          <div>
-            <dt>Part en risque élevé (estimée)</dt>
-            <dd>{known && total > 0 ? ratio((counts.high ?? 0) / total) : '…'}</dd>
+          {sort !== 'score' && <p className="note">Ce tri porte sur les correspondances déjà affichées de chaque groupe.</p>}
+          <div className="lists">
+            {visible.map((level) => (
+              <ConnectionGroup key={level} level={level} group={groups[level]} proposed={proposed} sort={sort} onSelect={select} />
+            ))}
           </div>
-        </dl>
-        <HubMap hub={hub} hubs={hubs} />
-        <HubSummaryCard hubs={hubs} hub={hub} />
-      </div>
-      <div className="dash-right">
-        <div className="local">
-          <nav className="tabs" aria-label="Niveau de risque">
-            <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
-          </nav>
-          <label className="sort">
-            <span>Trier par</span>
-            <span className="hub-select">
-              <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
-                {SORTS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </label>
-        </div>
-        {sort !== 'score' && <p className="note">Ce tri porte sur les correspondances déjà affichées de chaque groupe.</p>}
-        <div className="lists">
-          {visible.map((level) => (
-            <ConnectionGroup key={level} level={level} group={groups[level]} proposed={proposed} sort={sort} onSelect={setSelected} />
-          ))}
-        </div>
-      </div>
-      </main>
+        </main>
       )}
-      <ModelFooter meta={meta} />
+      <ModelFooter meta={meta} validation={validation} />
       <RouteSheet
         connection={selected}
         proposed={selected ? proposed.has(selected.connection_id) : false}
+        from={from}
         onPropose={propose}
         onWithdraw={withdraw}
         onClose={() => setSelected(null)}

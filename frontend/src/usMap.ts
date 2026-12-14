@@ -24,12 +24,29 @@ export function project(code: string | null | undefined): Point | null {
 
 export const cityOf = (code: string | null | undefined) => (code && AIRPORTS[code] ? AIRPORTS[code][2] : '')
 
-// Arc doux entre deux points : le trajet se lit comme un vol, pas comme une droite.
-export function arc(a: Point, b: Point): string {
+function control(a: Point, b: Point): Point {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
   const length = Math.hypot(dx, dy) || 1
   const bend = Math.min(0.22 * length, 90)
-  const cx = (a[0] + b[0]) / 2 + (-dy / length) * bend
-  const cy = (a[1] + b[1]) / 2 + (dx / length) * bend
+  return [(a[0] + b[0]) / 2 + (-dy / length) * bend, (a[1] + b[1]) / 2 + (dx / length) * bend]
+}
+
+// Longueur approchée de l'arc, pour répartir le temps de vol entre les deux étapes.
+export function arcLength(a: Point, b: Point): number {
+  const [cx, cy] = control(a, b)
+  let [length, px, py] = [0, a[0], a[1]]
+  for (let i = 1; i <= 24; i++) {
+    const t = i / 24
+    const x = (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * cx + t * t * b[0]
+    const y = (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * cy + t * t * b[1]
+    length += Math.hypot(x - px, y - py)
+    ;[px, py] = [x, y]
+  }
+  return length
+}
+
+// Arc doux entre deux points : le trajet se lit comme un vol, pas comme une droite.
+export function arc(a: Point, b: Point): string {
+  const [cx, cy] = control(a, b)
   return `M${a[0].toFixed(1)} ${a[1].toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`
 }
