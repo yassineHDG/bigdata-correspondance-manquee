@@ -358,3 +358,128 @@ h2 {
   --lg-tab-height: 44px;
   max-width: 100%;
 }
+
+.detail-link,
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space);
+  display: grid;
+  gap: 8px;
+}
+
+.note {
+  color: var(--ink-soft);
+}
+
+.factor-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space);
+}
+
+.factors {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.group-title {
+  font-size: 1rem;
+  font-weight: 600;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.factor-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space);
+}
+
+.factor-row dt {
+  color: var(--ink-soft);
+}
+
+.factor-row dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bars {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 12px;
+}
+
+.bar {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transform-origin: left;
+}
+
+.bars strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Une suggestion n'est pas un score : bordure en tirets, jamais le style du panneau de score. */
+.suggestions {
+  border-style: dashed;
+  border-color: var(--ink-soft);
+}
+
+.alts {
+  list-style: none;
+  display: grid;
+}
+
+.alts li {
+  display: grid;
+  grid-template-columns: 90px 110px minmax(0, 1fr) auto;
+  gap: var(--space);
+  align-items: center;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+}
+
+.alts em {
+  font-style: normal;
+  color: var(--amber);
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .factor-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bars li,
+  .alts li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

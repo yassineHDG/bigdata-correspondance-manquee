@@ -4,11 +4,27 @@ import { getMeta, type Connection, type Level, type Meta } from './api'
 import { Banner } from './Banner'
 import { ConnectionGroup } from './ConnectionList'
 import { LEVELS, LEVEL_LABEL } from './levels'
+import { DetailView } from './DetailView'
 import { ScorePanel } from './ScorePanel'
 import { useGroup } from './useGroup'
 import { utcTime } from './format'
 
 type Filter = 'all' | Level
+
+// Routage par ancre : #/connexion/<identifiant>. Le bouton Retour du navigateur fonctionne (loi de Jakob).
+function useDetailId(): string | null {
+  const read = () => {
+    const match = /^#\/connexion\/(.+)$/.exec(window.location.hash)
+    return match ? decodeURIComponent(match[1]) : null
+  }
+  const [id, setId] = useState(read)
+  useEffect(() => {
+    const onChange = () => setId(read())
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return id
+}
 
 const TABS = [
   { value: 'all', label: 'Tous les niveaux' },
@@ -28,9 +44,11 @@ export default function App() {
     return () => controller.abort()
   }, [])
 
-  const high = useGroup('high', hub, filter === 'all' || filter === 'high')
-  const medium = useGroup('medium', hub, filter === 'all' || filter === 'medium')
-  const low = useGroup('low', hub, filter === 'all' || filter === 'low')
+  const detailId = useDetailId()
+  const listing = detailId === null
+  const high = useGroup('high', hub, listing && (filter === 'all' || filter === 'high'))
+  const medium = useGroup('medium', hub, listing && (filter === 'all' || filter === 'medium'))
+  const low = useGroup('low', hub, listing && (filter === 'all' || filter === 'low'))
   const groups = { high, medium, low }
   const visible = LEVELS.filter((level) => filter === 'all' || filter === level)
 
@@ -41,6 +59,24 @@ export default function App() {
   }, [selected, filter, high.items, medium.items, low.items])
 
   const asOf = [high, medium, low].find((g) => g.asOf)?.asOf ?? null
+
+  const propose = (id: string) => setProposed((s) => new Set(s).add(id))
+  const withdraw = (id: string) =>
+    setProposed((s) => {
+      const next = new Set(s)
+      next.delete(id)
+      return next
+    })
+
+  if (detailId !== null)
+    return (
+      <div className="app" data-glisse-backdrop>
+        <header className="site">
+          <Banner />
+        </header>
+        <DetailView id={detailId} proposed={proposed.has(detailId)} onPropose={propose} onWithdraw={withdraw} />
+      </div>
+    )
 
   return (
     <div className="app" data-glisse-backdrop>
@@ -87,14 +123,8 @@ export default function App() {
         <ScorePanel
           connection={current}
           proposed={current ? proposed.has(current.connection_id) : false}
-          onPropose={(id) => setProposed((s) => new Set(s).add(id))}
-          onWithdraw={(id) =>
-            setProposed((s) => {
-              const next = new Set(s)
-              next.delete(id)
-              return next
-            })
-          }
+          onPropose={propose}
+          onWithdraw={withdraw}
         />
       </div>
       </main>
