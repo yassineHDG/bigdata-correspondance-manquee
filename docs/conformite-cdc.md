@@ -15,7 +15,7 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |
 | MLOps (§2, §7, §8) | [DAG Airflow](../README.md#dag-airflow) et [MLflow](../README.md#exécution-complète-sur-la-machine-de-a) | [Graphe et garde-fous](../tests/test_airflow_dag.py), mode échantillon Gold et recette complète avec co-signature A+C. |
 | Restitution | Superset, Grafana, `api/`, `frontend/` | Trois restitutions démontrables en direct |
-| Gouvernance | `docs/`, rapport technique | Dictionnaire de données, sécurité et chapitre RGPD |
+| Gouvernance | [Gouvernance et RGPD](gouvernance.md), [catalogue Gold](dictionnaire-gold.md), [dictionnaire Silver](dictionnaire-silver.md) | Dictionnaire de données, sécurité et chapitre RGPD. Brouillon de phase 5 (#45), à finaliser en fin de phase |
 
 ## Recette de phase 4
 
@@ -324,3 +324,15 @@ La commande fige la version Delta de Gold et écrit chaque requête en Parquet
 sous `data/gold/cube/<splits>/<requête>/`, avec un `manifest.json` qui donne
 la version Delta, les splits et le nombre de lignes par requête. Une sortie
 existante bloque une nouvelle écriture.
+
+## Phase 5 — gouvernance et restitution (#45, brouillon)
+
+Statut : rédigé, non validé. À finaliser et à relire en fin de phase, quand les écrans de #44 et les panneaux de #42 existent.
+
+| Complication du §5 | Contrôle | État |
+| --- | --- | --- |
+| 7 · Simulation par rejeu | [Limites de la simulation](gouvernance.md#limites-de-la-simulation-par-rejeu), bandeau permanent dans l'application opérateur | Texte rédigé. Bandeau à vérifier dans l'interface (PR 2 de #44) |
+| 8 · Le rebooking n'est pas une prédiction | [Absence de données de sièges](gouvernance.md#absence-de-données-de-disponibilité-des-sièges) | Texte rédigé. Revue d'interface à faire : aucun bouton « Rebooker », « Proposer à l'opérateur », « disponibilité non vérifiée », « non protégés » |
+| 9 · RGPD | [Chapitre en trois parties](gouvernance.md) | Texte rédigé. Durées de conservation à valider par A. Balayage du dépôt sans secret ni donnée personnelle à exécuter et à joindre |
+
+Dictionnaire de données : [catalogue Gold, scores, alertes, tables de service et API](dictionnaire-gold.md).
