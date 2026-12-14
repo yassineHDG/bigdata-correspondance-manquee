@@ -17,10 +17,15 @@ Superset : http://127.0.0.1:8088 (`admin`, mot de passe `SUPERSET_ADMIN_PASSWORD
 ## Fait
 
 - Taux de correspondances ratées par jour et par aéroport, et taux total. Le taux exclut les paires sans label.
+- Part prédite en risque élevé par hub, octobre 2024 uniquement (validation), test non scoré (décision 1). Charger d'abord la table depuis les scores, puis relancer `provision.py` :
+
+  ```powershell
+  python -m src.analytics.export_serving --scores "$run/gold/connection_scores_valid"
+  ```
 
 ## Décisions de A pour les cinq critères de #42
 
-Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'octobre 2024). Case cochée = **décision prise**. Aucun panneau n'est encore livré pour ces critères : la colonne « Panneau » dit ce qui reste à faire. Les chiffres de la validation viennent de A et B ; ils ne sont pas recalculés dans ce dépôt.
+Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'octobre 2024). Case cochée = **décision prise**. Seul le panneau de la décision 1 est livré ; pour les autres critères, la mention « Panneau » dit ce qui reste à faire. Les chiffres de la validation viennent de A et B ; ils ne sont pas recalculés dans ce dépôt.
 
 - [x] **Risque élevé par aéroport et par jour** (décision 1). Élevé : score ≥ 0,143 (seuil gelé). Moyen : 0,07 inclus à 0,143 exclu. Faible : < 0,07. Mêmes bornes que les écrans de #44. Validation octobre 2024 :
 
@@ -30,7 +35,7 @@ Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'oct
   | Moyen | 7,85 % | 9,2 % |
   | Faible | 84,25 % | 2,0 % |
 
-  « Faible » ne veut pas dire « sûr » : 36 % des correspondances ratées tombent en faible. Le taux observé de la Gold reste un panneau **séparé** du risque prédit. Panneau : la Gold n'a pas de score, le panneau actuel reste le taux observé de `missed` ; la part prédite au-dessus du seuil attend une Gold scorée.
+  « Faible » ne veut pas dire « sûr » : 36 % des correspondances ratées tombent en faible. Le taux observé de la Gold reste un panneau **séparé** du risque prédit. Panneau : « Part prédite en risque élevé par hub — octobre 2024 uniquement (validation), test non scoré », sur la table `daily_hub_levels` (`SUM(high_pairs) / SUM(scored_pairs)` par hub, filtre `split = valid`), précédé d'un bloc qui rappelle la mention et les bornes. Il a son propre dataset et son propre graphique : il n'est jamais combiné avec le taux observé de `daily_hub_risk`. La table vient des seuls scores de validation (`export_serving --scores`) : ni Gold, ni label, ni test. Sans cette table, `provision.py` ne crée que les panneaux du taux observé et l'indique.
 - [x] **Précision et rappel au seuil** (décision 2). Source : validation octobre 2024 du run gelé `2030ee9f`, au seuil 0,143 : précision 30,03 %, rappel 48,20 %. Jamais le jeu de test, et jamais les 0,3006 et 0,4793 du run de recette de Youssef (seuil 0,144, autre run). Panneau : à créer (chiffres fixes issus de la validation, source citée).
 - [x] **Coût métier** (décision 3). Hypothèse de démonstration explicite : faux positif × 1 et faux négatif × 6, car (1 − 0,143) / 0,143 ≈ 6,0, soit « une correspondance manquée ≈ 6 fois une fausse alerte ». C'est une hypothèse **post-hoc** : elle ne justifie pas l'origine du seuil, qui a été choisi par contrainte (rappel maximal avec une précision d'au moins 0,30). Aucun coût en euros n'est défini. Panneau : à créer avec cette formule, présentée comme hypothèse.
 - [x] **Délai entre l'alerte et l'arrivée prévue de l'entrant** (décision 4). Non mesurable aujourd'hui : le schéma des alertes n'a pas d'instant d'émission. Le futur panneau indiquera « non mesurable » et n'affichera aucun chiffre. Proposition pour un lot ultérieur : ajouter `emitted_at` en UTC, en temps événementiel. Panneau : à créer en l'état « non mesurable ».
