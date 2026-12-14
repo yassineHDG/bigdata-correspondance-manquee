@@ -1,0 +1,62 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+const captureDir = process.env.VOLS_CAPTURE_DIR
+
+test('vue 1 : données réelles, bandeau, niveaux, accessibilité', async ({ page }, info) => {
+  await page.goto('/')
+  await expect(page.getByRole('note')).toHaveText('Démonstration - flux rejoué à partir de données historiques, passagers fictifs')
+  const high = page.getByRole('region', { name: 'Risque élevé' })
+  await expect(high.locator('.row')).toHaveCount(7)
+  await expect(high.locator('.count')).toHaveText(/1\s041 correspondances/)
+
+  // Le premier écran contient le titre, la situation et l'action principale sans défiler (1280x800).
+  const action = page.getByRole('button', { name: "Proposer à l'opérateur" })
+  await expect(action).toBeInViewport()
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+
+  // Tri décroissant du score affiché.
+  const scores = await high.locator('.row .score strong').allTextContents()
+  const values = scores.map((s) => parseInt(s, 10))
+  expect(values).toEqual([...values].sort((a, b) => b - a))
+
+  // Chaque niveau affiché a un libellé et une icône.
+  for (const badge of await page.locator('.level').all()) {
+    await expect(badge.locator('svg')).toHaveCount(1)
+    await expect(badge).toHaveText(/Risque (élevé|moyen|faible)/)
+  }
+
+  // Zones cliquables d'au moins 44 px.
+  for (const target of [action, page.locator('select'), page.getByRole('tab').first(), high.locator('.row').first()]) {
+    const box = await target.boundingBox()
+    expect(box!.height).toBeGreaterThanOrEqual(44)
+  }
+
+  if (captureDir) await page.screenshot({ path: `${captureDir}/vue1-${info.project.name}-1280x800.png` })
+
+  // Proposer à l'opérateur : aucune requête d'écriture.
+  const writes: string[] = []
+  page.on('request', (r) => { if (r.method() !== 'GET') writes.push(r.method() + ' ' + r.url()) })
+  await action.click()
+  await expect(page.getByRole('status').filter({ hasText: "Proposée à l'opérateur" })).toBeVisible()
+  expect(writes).toEqual([])
+
+  const result = await new AxeBuilder({ page }).analyze()
+  info.annotations.push({ type: 'axe', description: `${result.violations.length} violation(s)` })
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
+
+})
+
+test('vue 1 : filtres par niveau et par aéroport, afficher plus', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('tab', { name: 'Risque faible' }).click()
+  await expect(page.getByRole('region', { name: 'Risque élevé' })).toHaveCount(0)
+  const low = page.getByRole('region', { name: 'Risque faible' })
+  await expect(low.locator('.count')).toHaveText(/3\s704 correspondances/)
+  await low.getByRole('button', { name: /Afficher/ }).click()
+  await expect(low.locator('.row')).toHaveCount(14)
+  await page.getByRole('tab', { name: 'Tous les niveaux' }).click()
+  await page.locator('select').selectOption('ORD')
+  await expect(page.getByRole('region', { name: 'Risque élevé' }).locator('.row .cell').first()).toBeVisible()
+  await expect(page.locator('.row').first()).toContainText('ORD')
+})
