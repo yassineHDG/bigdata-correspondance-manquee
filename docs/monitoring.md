@@ -51,7 +51,7 @@ bash -c 'exec python -B -m src.ml.scoring_streaming --data-dir /run --bootstrap-
 
 ## Limites
 
-- Les noms des séries Spark ont été observés sur un job Structured Streaming réel (Kafka vers console, Spark 3.5.3 dans l'image `vols-airflow`) avec la même configuration `create_spark`. Le job de scoring complet (Silver, modèle, Gold complète) reste à valider sur la machine de recette.
+- Les noms des séries Spark ont été observés sur un job Structured Streaming réel (Kafka vers console, Spark 3.5.3 dans l'image `vols-airflow`) avec la même configuration `create_spark`. Le job de scoring complet a ensuite tourné sur la Gold complète chez Youssef (voir la section « Essai de recette ») ; ses débits sont faibles et restent à analyser.
 - Les alertes émises sont le décalage (offset) du topic `alertes`, pas un compteur applicatif. Le producteur d'alertes est transactionnel : les marqueurs de transaction occupent des offsets (1 message publié, offset final 2 chez A). L'offset est donc un indicateur d'activité, pas un nombre d'alertes.
 
 ## Revalidation sur la Gold complète (à lancer là où elle se trouve)
@@ -100,7 +100,7 @@ Résultats attendus :
 - Cible Prometheus `spark-streaming` à `up` pendant le job (Status > Targets).
 - Séries `..._vols_scoring_inputRate_total_Value` et `..._processingRate_total_Value` non nulles pendant le rejeu.
 - Tableau « Vols - flux de démonstration » : débit des topics `vols` et `alertes`, broker à 1, job joignable à 1.
-- **Contrôle des alertes** : sur un topic `alertes` initialement vide, le nombre de messages lus en `read_committed` est égal au nombre de lignes de la table Delta `$RUN/gold/connection_alerts`. L'offset du topic (panneau « Offset du topic alertes (activité) ») n'est pas ce nombre : c'est un indicateur d'activité.
+- **Contrôle des alertes** : sur un topic `alertes` initialement vide, le nombre de messages lus en `read_committed` est égal au nombre de lignes de la table Delta `$RUN/gold/connection_alerts`. L'offset du topic (panneau « Offset du topic alertes (activité, pas un nombre d'alertes) ») n'est pas ce nombre : c'est un indicateur d'activité.
 
 ```sh
 # Messages validés du topic alertes (le consommateur s'arrête après 20 s sans message)
@@ -128,6 +128,8 @@ Déjà validé par Youssef sur la Gold complète : voir la section suivante. Res
 ## Essai de recette sur la Gold complète (Youssef, #49 @ 84076e5)
 
 - La chaîne rejeu, scoring, alertes s'exécute sur le run Airflow ; la cible Prometheus `spark-streaming` est `up` ; 1 041 messages lus en `read_committed` sur `alertes` pour 1 041 lignes de la table Delta `gold/connection_alerts`.
-- L'offset du topic `alertes` vaut 1 057, soit 1 041 messages et 16 marqueurs de transaction. Le panneau de l'offset s'appelle donc « Offset du topic alertes (activité) » : il ne donne pas le nombre d'alertes, qui reste le contrôle `read_committed` ci-dessus.
+- L'offset du topic `alertes` vaut 1 057, soit 1 041 messages et 16 marqueurs de transaction. Le panneau de l'offset s'appelle donc « Offset du topic alertes (activité, pas un nombre d'alertes) » : il ne donne pas le nombre d'alertes, qui reste le contrôle `read_committed` ci-dessus.
 - **Le scoring n'a pas tenu le rythme du déclencheur.** Un lot de scoring a pris 375 s pour 98 départs, contre un déclencheur de 10 s : Spark a signalé `Current batch is falling behind`. Les débits du tableau Grafana reflètent ce retard. Cause non analysée ; aucune optimisation n'a été faite dans ce lot.
-- Non mesuré : comportement du tableau sur un rejeu long.
+- **Preuve des séries Spark sur le rejeu complet (Youssef, 13/12 au soir).** `processingRate` non nulle de 22h18 à 22h37, `inputRate` non nulle de 22h25 à 22h37. Les débits d'entrée étaient de 0,22 à 0,27 ligne/s, maximum 0,2687. Les deux séries ne démarrent pas ensemble : 7 min 30 s d'écart entre leurs deux démarrages, **inexpliqué** (non analysé).
+- **Limite du streaming actuel, à analyser avant toute mise en production.** Les débits sont faibles (environ 0,25 ligne/s) : les lots durent de 320 à 375 s contre un déclencheur de 10 s. Le tableau montre ce comportement tel quel ; il ne l'explique pas.
+- Non mesuré : comportement du tableau sur un rejeu plus long que celui-ci.
