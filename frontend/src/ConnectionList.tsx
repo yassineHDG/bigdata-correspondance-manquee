@@ -32,11 +32,6 @@ export function ConnectionGroup({ level, group, proposed, onSelect }: Props) {
       {group.status === 'ready' && group.items.length === 0 && <p className="empty">Aucune correspondance à ce niveau pour cette sélection.</p>}
       {group.status === 'ready' && group.items.length > 0 && (
         <>
-          <div className="columns" aria-hidden="true">
-            <span>Correspondance</span>
-            <span>Marge estimée</span>
-            <span>Probabilité estimée</span>
-          </div>
           <ul className="rows">
             {group.items.map((c) => (
               <li key={c.connection_id}>
@@ -55,10 +50,11 @@ export function ConnectionGroup({ level, group, proposed, onSelect }: Props) {
                   </span>
                   <span className="cell">
                     <strong>{minutes(c.layover_margin_min)}</strong>
-                    <span className="sub">à {c.hub}</span>
+                    <span className="sub">Marge estimée à {c.hub}</span>
                   </span>
                   <span className="cell score">
                     <strong>{percent(c.score)}</strong>
+                    <span className="sub">Probabilité estimée</span>
                     <span className="gauge" aria-hidden="true">
                       <span style={{ transform: `scaleX(${c.score})` }} />
                     </span>

@@ -36,6 +36,7 @@ function mockApi(overrides: Partial<Record<Level, Page>> = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? 'GET'} ${url}`)
     if (url.startsWith('/api/v1/meta')) return Response.json({ hubs: ['ATL', 'ORD'] })
+    if (url.startsWith('/api/v1/hubs')) return Response.json({ hubs: [] })
     const level = new URL(url, 'http://x').searchParams.get('level') as Level
     return Response.json(pages[level])
   }))

@@ -10,9 +10,10 @@ test('vue 1 : données réelles, bandeau, niveaux, accessibilité', async ({ pag
   await expect(high.locator('.row')).toHaveCount(7)
   await expect(high.locator('.count')).toHaveText(/1\s041 correspondances/)
 
-  // Le premier écran contient le titre, les filtres et les premières lignes sans défiler (1280x800).
+  // Le premier écran contient le titre et la carte des aéroports sans défiler (1280x800).
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
-  await expect(high.locator('.row').first()).toBeInViewport()
+  await expect(page.getByRole('group', { name: 'Carte des hubs de correspondance' })).toBeInViewport()
+  await high.locator('.row').first().scrollIntoViewIfNeeded()
 
   // Tri décroissant du score affiché.
   const scores = await high.locator('.row .score strong').allTextContents()

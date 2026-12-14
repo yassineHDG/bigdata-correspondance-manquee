@@ -5,6 +5,7 @@ import { Banner } from './Banner'
 import { ConnectionGroup } from './ConnectionList'
 import { LEVELS, LEVEL_LABEL } from './levels'
 import { DetailView } from './DetailView'
+import { HubMap } from './HubMap'
 import { HubsView } from './HubsView'
 import { ViewNav } from './ViewNav'
 import { RouteSheet } from './RouteSheet'
@@ -88,51 +89,62 @@ export default function App() {
       return next
     })
 
+  const nav = (
+    <>
+      <div role="region" aria-label="Mention de démonstration">
+        <Banner />
+      </div>
+      <header className="nav">
+        <div className="nav-inner">
+          <ViewNav current={route.airports ? 'airports' : 'connections'} />
+          {listing && (
+            <label className="hub">
+              <span className="sr-only">Aéroport</span>
+              <span className="hub-select">
+                <select value={hub} onChange={(event) => setHub(event.target.value)}>
+                  <option value="">Tous les aéroports</option>
+                  {(meta?.hubs ?? []).map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            </label>
+          )}
+        </div>
+      </header>
+    </>
+  )
+
   if (detailId !== null)
     return (
       <div className="app" data-glisse-backdrop>
-        <header className="site">
-          <Banner />
-        </header>
+        {nav}
         <DetailView id={detailId} proposed={proposed.has(detailId)} onPropose={propose} onWithdraw={withdraw} />
       </div>
     )
 
   return (
     <div className="app" data-glisse-backdrop>
-      <header className="site">
-        <Banner />
-      </header>
-      <ViewNav current={route.airports ? 'airports' : 'connections'} />
+      {nav}
       {route.airports ? (
         <HubsView />
       ) : (
       <main className="content">
-      <div className="top">
-        <div>
-          <h1>Correspondances en danger</h1>
-          <p>
-            Triées par probabilité estimée de correspondance manquée.
-            {asOf ? ` Horloge du rejeu : ${utcTime(asOf)}.` : ''}
-          </p>
-        </div>
-        <label className="hub">
-          <span>Aéroport</span>
-          <span className="hub-select">
-            <select value={hub} onChange={(event) => setHub(event.target.value)}>
-              <option value="">Tous les aéroports</option>
-              {(meta?.hubs ?? []).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          </span>
-        </label>
+      <section className="hero">
+        <h1>Correspondances en danger</h1>
+        <p>
+          Triées par probabilité estimée de correspondance manquée.
+          {asOf ? ` Horloge du rejeu : ${utcTime(asOf)}.` : ''}
+        </p>
+      </section>
+      <HubMap hub={hub} />
+      <div className="local">
+        <nav className="tabs" aria-label="Niveau de risque">
+          <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
+        </nav>
       </div>
-      <nav className="tabs" aria-label="Niveau de risque">
-        <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
-      </nav>
       <div className="lists">
         {visible.map((level) => (
           <ConnectionGroup key={level} level={level} group={groups[level]} proposed={proposed} onSelect={setSelected} />

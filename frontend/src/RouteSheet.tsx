@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Connection } from './api'
 import { connectionRoute } from './format'
+import { cityOf } from './usMap'
 import { LevelBadge } from './levels'
 import { RouteMap } from './RouteMap'
 import { ScorePanel } from './ScorePanel'
@@ -92,6 +93,19 @@ export function RouteSheet({ connection, proposed, onPropose, onWithdraw, onClos
             <strong>{connectionRoute(shown)}</strong>
             <LevelBadge level={shown.level} />
           </div>
+          <ol className="stops" aria-label="Étapes du trajet">
+            {[
+              ['Départ', shown.in_flight?.origin],
+              ['Escale', shown.hub],
+              ['Arrivée', shown.out_flight?.dest],
+            ].map(([role, code]) => (
+              <li key={role}>
+                <span className="sub">{role}</span>
+                <strong>{code}</strong>
+                <span className="sub">{cityOf(code)}</span>
+              </li>
+            ))}
+          </ol>
           <p className="map-key">Le trait suit le niveau de risque estimé : vert faible, jaune moyen, rouge élevé.</p>
         </div>
         <ScorePanel connection={shown} proposed={proposed} onPropose={onPropose} onWithdraw={onWithdraw} />
