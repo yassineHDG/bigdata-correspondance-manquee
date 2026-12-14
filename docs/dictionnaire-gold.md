@@ -1,6 +1,6 @@
 # Catalogue et dictionnaire des données Gold et de service
 
-Complète le [dictionnaire Silver](dictionnaire-silver.md). Ce document décrit les tables produites après Silver : les tables Gold d'un run, les tables de service pour Superset, les topics Kafka et les réponses de l'API de lecture. Il ne duplique pas les 29 features : leurs définitions sont dans l'[interface commune des features](interface-features.md).
+Complète le [dictionnaire Silver](dictionnaire-silver.md). Ce document décrit les tables produites après Silver : les tables Gold d'un run, les tables de service pour Superset, les topics Kafka et le contrat prévu de l'API de lecture. Il ne duplique pas les 29 features : leurs définitions sont dans l'[interface commune des features](interface-features.md).
 
 Toutes les données sont publiques et anonymisées (BTS, IEM). Aucune colonne ne désigne une personne. Voir la [gouvernance](gouvernance.md).
 
@@ -59,9 +59,11 @@ Seuls des agrégats quittent la Gold pour Postgres. Voir [superset](superset.md)
 
 Les mesures sont pondérées par paire, pas par vol entrant distinct. `missed` et `in_arr_delay_min` sont des issues observées : elles décrivent le passé et ne sont jamais des features.
 
-## API de lecture (lot #44)
+## API de lecture (contrat prévu, lot #44)
 
-`GET /api/v1/meta` et `GET /api/v1/connections` lisent `connection_scores` (et `connection_features` si présent). Niveaux de risque : élevé si score ≥ 0,143, moyen de 0,07 à 0,143, faible en dessous. L'API ne sert jamais `missed`, `in_arr_delay_min` ni `raw_score`. Voir [`api/README.md`](../api/README.md).
+Contrat **prévu** de l'API de lecture du lot #44, pas encore sur `main` : les routes et les champs ci-dessous peuvent changer jusqu'au merge. Le lien vers sa documentation sera ajouté quand elle existera sur `main`.
+
+`GET /api/v1/meta` et `GET /api/v1/connections` liront `connection_scores` (et `connection_features` si présent). Niveaux de risque : élevé si score ≥ 0,143 ; moyen de 0,07 **inclus** à 0,143 **exclu** (la borne haute du moyen est exclue, pour que 0,143 ne tombe que dans « élevé ») ; faible si score < 0,07. L'API ne servira jamais `missed`, `in_arr_delay_min` ni `raw_score`.
 
 ## Lignage
 

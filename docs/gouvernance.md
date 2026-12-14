@@ -11,8 +11,8 @@ Chapitre du rapport (CDC §5, complications 7, 8 et 9). Les passages marqués **
 
 ## 2. Données synthétisées pour la démonstration
 
-- La version 1 de l'application opérateur **ne représente aucun passager**. Elle montre des correspondances (vols, marge, score), jamais des personnes.
-- Le bandeau « Démonstration - flux rejoué à partir de données historiques, passagers fictifs » reste affiché en permanence, par exactitude et par précaution.
+- Exigence de la version 1 de l'application opérateur (lot #44, à vérifier avec ses écrans) : **ne représenter aucun passager**. Elle montrera des correspondances (vols, marge, score), jamais des personnes.
+- Exigence d'interface, à vérifier avec #44 : le bandeau « Démonstration - flux rejoué à partir de données historiques, passagers fictifs » doit rester affiché en permanence, par exactitude et par précaution.
 - Si des passagers fictifs sont ajoutés plus tard : génération par script avec graine fixe, identifiants pseudonymes, stockage séparé des données réelles, signalés comme fictifs dans l'interface, jamais joints aux tables réelles.
 
 ## 3. Si le système était réel
@@ -30,7 +30,7 @@ Réflexion, pas du code. Un système réel traiterait des données personnelles 
 - Aucun secret dans Git : les mots de passe passent par des variables d'environnement, avec `.env.example` en modèle (`.env` est ignoré).
 - Superset, Grafana et la base de service sont publiés sur `127.0.0.1` uniquement. Les valeurs par défaut (`admin`) sont réservées au poste local de démonstration et doivent être remplacées par des variables dès qu'une instance est partagée.
 - Les interfaces sont protégées par mot de passe. L'API de lecture n'écrit jamais dans le lakehouse et ne charge jamais le modèle.
-- Contrôle prévu : balayage du dépôt à la clôture de phase pour vérifier l'absence de secret et de donnée personnelle (**à exécuter et à joindre**).
+- Contrôle : un balayage du dépôt (secrets, données personnelles, données lourdes) a été exécuté le 14 décembre 2026 sur la tête de #53 ; sa sortie est jointe à la PR. Il n'a trouvé ni clé, ni donnée personnelle, ni donnée lourde. Il signale deux valeurs par défaut littérales dans `docker-compose.yml` : les mots de passe `admin` de Grafana et de Superset, et une clé secrète Superset de démonstration (`local-demo-only-change-me-…`). Elles sont réservées au poste local et à remplacer par les variables d'environnement avant tout partage. À refaire à la clôture de la phase, sur la tête finale.
 
 ## Limites de la simulation par rejeu
 
@@ -41,7 +41,7 @@ Réflexion, pas du code. Un système réel traiterait des données personnelles 
 
 ## Absence de données de disponibilité des sièges
 
-Les sources ne contiennent ni places disponibles ni droit du passager à être réacheminé. Le système **recommande, il n'exécute pas** (complication 8) :
+Les sources ne contiennent ni places disponibles ni droit du passager à être réacheminé. Le système **recommande, il n'exécute pas** (complication 8). Exigences d'interface à vérifier avec les écrans de #44, non fusionnés à la date de rédaction :
 
 - les alternatives sont les vols postérieurs du même jour sur la même route, triés par heure, marqués « disponibilité non vérifiée » ;
 - les correspondances sur billets séparés sont signalées « non protégées » ;
