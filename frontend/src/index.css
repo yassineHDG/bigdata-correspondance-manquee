@@ -1,17 +1,20 @@
 :root {
+  /* Tableau d'opérations : gris froid, encre, un bleu nuit dominant, un rouge de signal. */
   --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
-  --bg: #f4f2ed;
+  --font-data: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --bg: #e8ecef;
   --surface: #ffffff;
-  --ink: #1c2326;
-  --ink-soft: #444f54;
-  --line: #cfcabd;
-  --brand: #0b4f5c;
+  --ink: #0e1a21;
+  --ink-soft: #384650;
+  --line: #bfc9d0;
+  --brand: #12304a;
   --on-brand: #ffffff;
-  --signal: #a3211b;
-  --amber: #7a4a00;
-  --slate: #34535e;
-  --focus: #0b4f5c;
-  --radius: 10px;
+  --signal: #b3261e;
+  --amber: #854d00;
+  --slate: #285a7a;
+  --wash: #dde5ea;
+  --focus: #12304a;
+  --radius: 6px;
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
   --space: 16px;
 }
@@ -45,8 +48,9 @@ ul {
 }
 
 h1 {
-  font-size: 1.75rem;
+  font-size: 2rem;
   font-weight: 600;
+  line-height: 1.15;
 }
 
 h2 {
@@ -75,8 +79,8 @@ h2 {
 }
 
 .banner {
-  padding: 10px var(--space);
-  background: var(--brand);
+  padding: 12px var(--space);
+  background: var(--ink);
   color: var(--on-brand);
   font-weight: 600;
   text-align: center;
@@ -136,8 +140,21 @@ h2 {
 .group {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-top: 4px solid var(--ink-soft);
   border-radius: var(--radius);
   padding: var(--space);
+}
+
+.group[data-level-group='high'] {
+  border-top-color: var(--signal);
+}
+
+.group[data-level-group='medium'] {
+  border-top-color: var(--amber);
+}
+
+.group[data-level-group='low'] {
+  border-top-color: var(--slate);
 }
 
 .group-head {
@@ -189,12 +206,22 @@ h2 {
 }
 
 .row:hover {
-  background: var(--bg);
+  background: var(--wash);
 }
 
 .row[aria-pressed='true'] {
   border-left-color: var(--brand);
-  background: var(--bg);
+  background: var(--wash);
+}
+
+.row strong,
+.count,
+.sub {
+  font-family: var(--font-data);
+}
+
+.row .sub {
+  font-size: 0.875rem;
 }
 
 .cell {
@@ -208,7 +235,19 @@ h2 {
   font-size: 0.875rem;
 }
 
+.score {
+  justify-items: end;
+  text-align: right;
+}
+
+.score strong,
+.panel .big {
+  word-spacing: -0.4em; /* l'espace insécable d'une police à chasse fixe est trop large */
+}
+
 .score strong {
+  font-size: 1.5rem;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -290,9 +329,26 @@ h2 {
   color: var(--ink);
 }
 
+.panel {
+  border-top: 4px solid var(--ink-soft);
+}
+
+.panel[data-level='high'] {
+  border-top-color: var(--signal);
+}
+
+.panel[data-level='medium'] {
+  border-top-color: var(--amber);
+}
+
+.panel[data-level='low'] {
+  border-top-color: var(--slate);
+}
+
 .panel .big {
-  font-size: 3rem;
-  font-weight: 600;
+  font-family: var(--font-data);
+  font-size: 3.5rem;
+  font-weight: 500;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -412,6 +468,7 @@ h2 {
 
 .factor-row dd {
   text-align: right;
+  font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
 }
 
@@ -445,6 +502,7 @@ h2 {
 
 .bars strong {
   text-align: right;
+  font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
 }
 
@@ -466,6 +524,11 @@ h2 {
   align-items: center;
   min-height: 48px;
   border-top: 1px solid var(--line);
+}
+
+.alts strong,
+.alts li > span:nth-child(3) {
+  font-family: var(--font-data);
 }
 
 .alts em {
@@ -525,7 +588,9 @@ h2 {
 }
 
 .hub-code strong {
-  font-size: 1.25rem;
+  font-family: var(--font-data);
+  font-size: 1.5rem;
+  font-weight: 500;
 }
 
 .hub-code span {
@@ -575,8 +640,10 @@ h2 {
   color: var(--ink-soft);
 }
 
-.hub-figures dd {
-  font-weight: 600;
+.hub-figures dd,
+.level-counts strong {
+  font-family: var(--font-data);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 

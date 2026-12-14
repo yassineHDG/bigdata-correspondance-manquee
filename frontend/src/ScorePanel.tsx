@@ -15,7 +15,7 @@ interface Props {
 export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detailLink = true }: Props) {
   return (
     <Glass className="panel-glass">
-      <aside className="panel" aria-label="Correspondance sélectionnée">
+      <aside className="panel" aria-label="Correspondance sélectionnée" data-level={connection?.level}>
         {!connection ? (
           <p>Sélectionner une correspondance dans la liste.</p>
         ) : (
