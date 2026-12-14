@@ -189,3 +189,17 @@ def test_real_sample_features_are_joined(tmp_path):
         pq.write_table(table, tmp_path / name / "p.parquet")
     body = TestClient(create_app(tmp_path)).get("/api/v1/connections", params={"limit": 20}).json()
     assert body["total"] == 20 and all(i["in_origin"] and i["in_carrier"] for i in body["items"])
+
+
+EXTRACT = Path(__file__).resolve().parents[1] / "data" / "api"
+
+
+@pytest.mark.skipif(not (EXTRACT / "connection_scores").is_dir(), reason="replay extract not mounted in data/api")
+def test_real_replay_extract():
+    """Frozen replay extract of 2024-07-01 (kept outside Git): 5 546 scores, 1 041 alerts."""
+    client = TestClient(create_app(EXTRACT))
+    meta = client.get("/api/v1/meta").json()
+    assert meta["scores_rows"] == 5546 and meta["consistent"] is True and meta["run_id"] == RUN
+    counts = {lv: client.get("/api/v1/connections", params={"level": lv, "limit": 1}).json()["total"]
+              for lv in ("high", "medium", "low")}
+    assert sum(counts.values()) == 5546 and counts["high"] == 1041  # one alert per high-level score
