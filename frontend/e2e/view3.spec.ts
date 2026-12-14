@@ -34,7 +34,7 @@ test('vue 3 : aéroports, niveaux, estimations, lien vers la liste filtrée', as
   const code = (await rows.first().locator('.hub-code strong').textContent()) ?? ''
   await rows.first().getByRole('link', { name: /Voir les correspondances/ }).click()
   await expect(page).toHaveURL(new RegExp(`#/\\?hub=${code}$`))
-  await expect(page.getByLabel('Aéroport')).toHaveValue(code)
+  await expect(page.getByLabel('Aéroport', { exact: true })).toHaveValue(code)
   await expect(page.getByRole('region', { name: 'Risque élevé' })).toBeVisible()
   expect(writes).toEqual([])
 })

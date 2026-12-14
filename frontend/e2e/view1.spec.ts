@@ -27,7 +27,7 @@ test('vue 1 : données réelles, bandeau, niveaux, accessibilité', async ({ pag
   }
 
   // Zones cliquables d'au moins 44 px.
-  for (const target of [page.locator('select'), page.getByRole('tab').first(), high.locator('.row').first()]) {
+  for (const target of [page.getByLabel('Aéroport', { exact: true }), page.getByRole('tab').first(), high.locator('.row').first()]) {
     const box = await target.boundingBox()
     expect(box!.height).toBeGreaterThanOrEqual(44)
   }
@@ -70,7 +70,7 @@ test('vue 1 : filtres par niveau et par aéroport, afficher plus', async ({ page
   await low.getByRole('button', { name: /Afficher/ }).click()
   await expect(low.locator('.row')).toHaveCount(14)
   await page.getByRole('tab', { name: 'Tous les niveaux' }).click()
-  await page.locator('select').selectOption('ORD')
+  await page.getByLabel('Aéroport', { exact: true }).selectOption('ORD')
   await expect(page.getByRole('region', { name: 'Risque élevé' }).locator('.row .cell').first()).toBeVisible()
   await expect(page.locator('.row').first()).toContainText('ORD')
 })

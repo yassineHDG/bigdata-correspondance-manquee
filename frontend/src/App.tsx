@@ -1,8 +1,9 @@
 import { TabBar } from 'glisse'
 import { useEffect, useState } from 'react'
-import { getMeta, type Connection, type Level, type Meta } from './api'
-import { Banner } from './Banner'
-import { ConnectionGroup } from './ConnectionList'
+import { getMeta, type Connection, type HubSummary, type Level, type Meta } from './api'
+import { ReplayBar } from './ReplayBar'
+import { ConnectionGroup, SORTS, type Sort } from './ConnectionList'
+import { useHubs } from './useHubs'
 import { LEVELS, LEVEL_LABEL } from './levels'
 import { DetailView } from './DetailView'
 import { HubMap } from './HubMap'
@@ -12,7 +13,7 @@ import { RouteSheet } from './RouteSheet'
 import { useCounts } from './useCounts'
 import { useGroup } from './useGroup'
 import { cityOf } from './usMap'
-import { decisionWindow } from './format'
+import { decisionWindow, ratio, value } from './format'
 
 type Filter = 'all' | Level
 
@@ -57,6 +58,42 @@ function ModelFooter({ meta }: { meta: Meta | null }) {
   )
 }
 
+// Fiche de l'aéroport sélectionné sur la carte, ou du réseau entier. Rien n'est inventé : tout vient de /hubs.
+function HubSummaryCard({ hubs, hub }: { hubs: HubSummary[]; hub: string }) {
+  const one = hubs.find((h) => h.hub === hub)
+  if (hubs.length === 0) return null
+  const scored = hubs.reduce((n, h) => n + h.scored, 0)
+  const high = hubs.reduce((n, h) => n + h.high, 0)
+  const alerts = hubs.reduce((n, h) => n + h.alerts, 0)
+  const n = (v: number) => v.toLocaleString('fr-FR')
+  const stats: [string, string][] = one
+    ? [
+        ['Correspondances évaluées', n(one.scored)],
+        ['Part en risque élevé (estimée)', ratio(one.high_rate)],
+        ['Retard moyen des routes, 30 jours', value(one.mean_route_arr_delay_min, 'min')],
+        ['Départs en retard, 30 jours', ratio(one.mean_hub_dep_late_rate)],
+      ]
+    : [
+        ['Correspondances évaluées', n(scored)],
+        ['Part en risque élevé (estimée)', ratio(scored ? high / scored : null)],
+        ['Alertes émises', n(alerts)],
+        ['Aéroports', n(hubs.length)],
+      ]
+  return (
+    <section className="hubcard" aria-label="Résumé de l'aéroport">
+      <h2>{one ? `${one.hub} — ${cityOf(one.hub)}` : 'Tous les aéroports'}</h2>
+      <dl>
+        {stats.map(([label, figure]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{figure}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
 export default function App() {
   const route = useRoute()
   const [meta, setMeta] = useState<Meta | null>(null)
@@ -64,6 +101,11 @@ export default function App() {
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Connection | null>(null)
   const [proposed, setProposed] = useState<ReadonlySet<string>>(new Set())
+  const [sort, setSort] = useState<Sort>('score')
+  const [clock, setClock] = useState<string | null>(null)
+  const [playing, setPlaying] = useState(false)
+  // Sans horloge choisie, ou à la dernière décision, l'API répond à l'instant le plus récent du rejeu.
+  const asOf = clock && meta && clock !== meta.decision_time_max ? clock : undefined
 
   useEffect(() => {
     if (route.hub) setHub(route.hub)
@@ -82,11 +124,14 @@ export default function App() {
 
   const detailId = route.detailId
   const listing = detailId === null && !route.airports
-  const high = useGroup('high', hub, listing && (filter === 'all' || filter === 'high'))
-  const medium = useGroup('medium', hub, listing && (filter === 'all' || filter === 'medium'))
-  const low = useGroup('low', hub, listing && (filter === 'all' || filter === 'low'))
+  const high = useGroup('high', hub, listing && (filter === 'all' || filter === 'high'), asOf)
+  const medium = useGroup('medium', hub, listing && (filter === 'all' || filter === 'medium'), asOf)
+  const low = useGroup('low', hub, listing && (filter === 'all' || filter === 'low'), asOf)
   const groups = { high, medium, low }
-  const counts = useCounts(hub, listing)
+  const counts = useCounts(hub, listing, asOf)
+  const hubs = useHubs(asOf)
+  const known = LEVELS.every((level) => counts[level] !== undefined)
+  const total = LEVELS.reduce((n, level) => n + (counts[level] ?? 0), 0)
   const tabs = [
     { value: 'all', label: 'Tous les niveaux' },
     ...LEVELS.map((level) => ({
@@ -107,17 +152,14 @@ export default function App() {
 
   const nav = (
     <>
-      <div role="region" aria-label="Mention de démonstration">
-        <Banner />
-      </div>
+      <ReplayBar meta={meta} clock={clock} setClock={setClock} playing={playing} setPlaying={setPlaying} />
       <header className="nav">
         <div className="nav-inner">
           <ViewNav current={route.airports ? 'airports' : 'connections'} />
           {listing && (
             <label className="hub">
-              <span className="sr-only">Aéroport</span>
               <span className="hub-select">
-                <select value={hub} onChange={(event) => setHub(event.target.value)}>
+                <select aria-label="Aéroport" value={hub} onChange={(event) => setHub(event.target.value)}>
                   <option value="">Tous les aéroports</option>
                   {(meta?.hubs ?? []).map((code) => (
                     <option key={code} value={code}>
@@ -146,26 +188,58 @@ export default function App() {
     <div className="app" data-glisse-backdrop>
       {nav}
       {route.airports ? (
-        <HubsView />
+        <HubsView asOf={asOf} />
       ) : (
-      <main className="content">
-      <section className="page-hero">
-        <h1>Correspondances en danger</h1>
-        <p>
-          Triées par probabilité estimée de correspondance manquée.
-          {meta ? ` ${decisionWindow(meta.decision_time_min, meta.decision_time_max)}.` : ''}
-        </p>
-      </section>
-      <HubMap hub={hub} />
-      <div className="local">
-        <nav className="tabs" aria-label="Niveau de risque">
-          <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
-        </nav>
+      <main className="content dash">
+      <div className="dash-left">
+        <section className="page-hero">
+          <h1>Correspondances en danger</h1>
+          <p>
+            Triées par probabilité estimée de correspondance manquée.
+            {meta ? ` ${decisionWindow(meta.decision_time_min, meta.decision_time_max)}.` : ''}
+          </p>
+        </section>
+        <dl className="kpis" aria-label="Chiffres clés de la sélection">
+          <div>
+            <dt>Correspondances</dt>
+            <dd>{known ? total.toLocaleString('fr-FR') : '…'}</dd>
+          </div>
+          <div>
+            <dt>Risque élevé</dt>
+            <dd>{known ? (counts.high ?? 0).toLocaleString('fr-FR') : '…'}</dd>
+          </div>
+          <div>
+            <dt>Part en risque élevé (estimée)</dt>
+            <dd>{known && total > 0 ? ratio((counts.high ?? 0) / total) : '…'}</dd>
+          </div>
+        </dl>
+        <HubMap hub={hub} hubs={hubs} />
+        <HubSummaryCard hubs={hubs} hub={hub} />
       </div>
-      <div className="lists">
-        {visible.map((level) => (
-          <ConnectionGroup key={level} level={level} group={groups[level]} proposed={proposed} onSelect={setSelected} />
-        ))}
+      <div className="dash-right">
+        <div className="local">
+          <nav className="tabs" aria-label="Niveau de risque">
+            <TabBar className="level-tabs" items={tabs} value={filter} onValueChange={(value) => setFilter(value as Filter)} />
+          </nav>
+          <label className="sort">
+            <span>Trier par</span>
+            <span className="hub-select">
+              <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+                {SORTS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+        </div>
+        {sort !== 'score' && <p className="note">Ce tri porte sur les correspondances déjà affichées de chaque groupe.</p>}
+        <div className="lists">
+          {visible.map((level) => (
+            <ConnectionGroup key={level} level={level} group={groups[level]} proposed={proposed} sort={sort} onSelect={setSelected} />
+          ))}
+        </div>
       </div>
       </main>
       )}

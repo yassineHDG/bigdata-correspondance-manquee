@@ -3,7 +3,7 @@ import {
   getAlternatives, getDetail, getImportance,
   type Alternative, type ConnectionDetail, type FeatureValue, type Importance,
 } from './api'
-import { duration, flightName, flightRoute, gap, minutes, percent, ratio, utcTime, value, yesNo } from './format'
+import { duration, flightName, flightRoute, gap, minutes, ratio, utcTime, value, yesNo } from './format'
 import { ScorePanel } from './ScorePanel'
 
 type Load<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T }
@@ -207,11 +207,6 @@ export function DetailView({ id, proposed, onPropose, onWithdraw }: Props) {
         <div>
           <a className="back" href="#/">Retour à la liste</a>
           <h1>{connection ? `${flightName(connection.in_flight)} puis ${flightName(connection.out_flight)}` : 'Correspondance'}</h1>
-          {connection && (
-            <p>
-              {flightRoute(connection.in_flight)}, puis {flightRoute(connection.out_flight)}. Décision à {utcTime(connection.decision_time)}, probabilité estimée {percent(connection.score)}.
-            </p>
-          )}
         </div>
       </div>
       {detail.status === 'loading' && <p className="empty" role="status">Chargement de la correspondance…</p>}

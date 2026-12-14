@@ -111,7 +111,7 @@ export const AIRPORTS: Record<string, readonly [number, number, string]> = {
   PWM: [-70.309, 43.646, "Portland"],
   RAP: [-103.057, 44.045, "Rapid City"],
   RDM: [-121.150, 44.254, "Redmond-Bend"],
-  RDU: [-78.787, 35.878, "Raleigh-durham"],
+  RDU: [-78.787, 35.878, "Raleigh-Durham"],
   RIC: [-77.320, 37.505, "Richmond"],
   RNO: [-119.768, 39.499, "Reno"],
   RSW: [-81.755, 26.536, "Fort Myers"],

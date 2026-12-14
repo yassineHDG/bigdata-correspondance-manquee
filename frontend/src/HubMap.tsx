@@ -1,20 +1,9 @@
-import { useEffect, useState } from 'react'
-import { getHubs, type HubSummary } from './api'
+import type { HubSummary } from './api'
 import { borders, H, nation, project, W } from './usMap'
 
 // Carte d'ouverture : les aéroports de correspondance, taille proportionnelle au nombre de correspondances évaluées.
 // Un clic filtre la liste sur l'aéroport. Rien n'est coloré ici : la couleur est réservée aux niveaux de risque.
-export function HubMap({ hub }: { hub: string }) {
-  const [hubs, setHubs] = useState<HubSummary[]>([])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    getHubs(controller.signal)
-      .then((page) => setHubs(page.hubs))
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [])
-
+export function HubMap({ hub, hubs }: { hub: string; hubs: HubSummary[] }) {
   const max = Math.max(1, ...hubs.map((h) => h.scored))
 
   return (
@@ -50,7 +39,7 @@ export function HubMap({ hub }: { hub: string }) {
           <i style={{ width: 18, height: 18 }} />
           <i style={{ width: 28, height: 28 }} />
         </span>
-        <span>La taille du point suit le nombre de correspondances évaluées à l'aéroport.</span>
+        <span>Taille : correspondances évaluées.</span>
         <span className="legend-pick">
           <i aria-hidden="true" />
           Aéroport sélectionné

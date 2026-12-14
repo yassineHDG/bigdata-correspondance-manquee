@@ -3,14 +3,31 @@ import { connectionRoute, flightName, minutes, percent } from './format'
 import { LEVEL_LABEL, LevelIcon } from './levels'
 import type { Group } from './useGroup'
 
+export type Sort = 'score' | 'margin' | 'departure'
+
+export const SORTS: { value: Sort; label: string }[] = [
+  { value: 'score', label: 'Probabilité ↓' },
+  { value: 'margin', label: 'Marge ↑' },
+  { value: 'departure', label: 'Départ' },
+]
+
+// L'API renvoie l'ordre par probabilité décroissante. Les autres tris portent sur les lignes déjà chargées.
+function sorted(items: Connection[], sort: Sort): Connection[] {
+  if (sort === 'score') return items
+  const key = (c: Connection) =>
+    sort === 'margin' ? (c.layover_margin_min ?? Infinity) : c.out_flight?.scheduled_departure ? Date.parse(c.out_flight.scheduled_departure) : Infinity
+  return [...items].sort((a, b) => key(a) - key(b))
+}
+
 interface Props {
   level: Level
   group: Group
   proposed: ReadonlySet<string>
+  sort?: Sort
   onSelect: (c: Connection) => void
 }
 
-export function ConnectionGroup({ level, group, proposed, onSelect }: Props) {
+export function ConnectionGroup({ level, group, proposed, sort = 'score', onSelect }: Props) {
   const headingId = `group-${level}`
   return (
     <section className="group" aria-labelledby={headingId} data-level-group={level}>
@@ -33,7 +50,7 @@ export function ConnectionGroup({ level, group, proposed, onSelect }: Props) {
       {group.status === 'ready' && group.items.length > 0 && (
         <>
           <ul className="rows">
-            {group.items.map((c) => (
+            {sorted(group.items, sort).map((c) => (
               <li key={c.connection_id}>
                 <button
                   type="button"

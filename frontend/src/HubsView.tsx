@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { getHubs, type HubPage, type HubSummary } from './api'
 import { decisionWindow, ratio, value } from './format'
 import { LEVELS, LevelBadge } from './levels'
+import { cityOf } from './usMap'
 
 const PAGE = 7
 
@@ -10,6 +11,7 @@ function Row({ hub, index }: { hub: HubSummary; index: number }) {
     <li className="hub-row" style={{ '--i': Math.min(index, 5) } as CSSProperties}>
       <div className="hub-code">
         <strong>{hub.hub}</strong>
+        <span>{cityOf(hub.hub)}</span>
         <span>{hub.scored.toLocaleString('fr-FR')} correspondances</span>
       </div>
       <div className="hub-levels">
@@ -27,24 +29,10 @@ function Row({ hub, index }: { hub: HubSummary; index: number }) {
           <span className="seg-low" style={{ flexGrow: hub.low }} />
         </span>
       </div>
-      <dl className="hub-figures">
-        <div>
-          <dt>Part en risque élevé (estimée)</dt>
-          <dd>{ratio(hub.high_rate)}</dd>
-        </div>
-        <div>
-          <dt>Alertes émises</dt>
-          <dd>{hub.alerts.toLocaleString('fr-FR')}</dd>
-        </div>
-        <div>
-          <dt>Retard moyen des routes, 30 jours</dt>
-          <dd>{value(hub.mean_route_arr_delay_min, 'min')}</dd>
-        </div>
-        <div>
-          <dt>Départs en retard, 30 jours</dt>
-          <dd>{ratio(hub.mean_hub_dep_late_rate)}</dd>
-        </div>
-      </dl>
+      <p className="hub-cell" data-label="Part en risque élevé (estimée)">{ratio(hub.high_rate)}</p>
+      <p className="hub-cell" data-label="Retard moyen des routes, 30 jours">{value(hub.mean_route_arr_delay_min, 'min')}</p>
+      <p className="hub-cell" data-label="Départs en retard, 30 jours">{ratio(hub.mean_hub_dep_late_rate)}</p>
+      <p className="hub-cell" data-label="Alertes émises">{hub.alerts.toLocaleString('fr-FR')}</p>
       <a className="hub-link" href={`#/?hub=${encodeURIComponent(hub.hub)}`} aria-label={`Voir les correspondances de ${hub.hub}`}>
         Voir les correspondances
       </a>
@@ -52,21 +40,21 @@ function Row({ hub, index }: { hub: HubSummary; index: number }) {
   )
 }
 
-export function HubsView() {
+export function HubsView({ asOf }: { asOf?: string }) {
   const [page, setPage] = useState<HubPage | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [shown, setShown] = useState(PAGE)
 
   useEffect(() => {
     const controller = new AbortController()
-    getHubs(controller.signal)
+    getHubs(controller.signal, asOf)
       .then((data) => {
         setPage(data)
         setStatus('ready')
       })
       .catch(() => !controller.signal.aborted && setStatus('error'))
     return () => controller.abort()
-  }, [])
+  }, [asOf])
 
   return (
     <main className="content">
@@ -89,6 +77,15 @@ export function HubsView() {
             {page.alerts_source === 'scores' ? ' Alertes : comptées depuis les scores (table des alertes absente).' : ' Alertes : lues dans la table des alertes du rejeu.'}
             {' '}Une alerte est émise pour chaque correspondance dont la probabilité estimée atteint le seuil : le nombre d'alertes égale donc celui du risque élevé.
           </p>
+          <div className="hub-head" aria-hidden="true">
+            <span>Aéroport</span>
+            <span>Risque</span>
+            <span>Part en risque élevé (estimée)</span>
+            <span>Retard moyen des routes, 30 jours</span>
+            <span>Départs en retard, 30 jours</span>
+            <span>Alertes émises</span>
+            <span />
+          </div>
           <ul className="hubs">
             {page.hubs.slice(0, shown).map((hub, index) => (
               <Row key={hub.hub} hub={hub} index={index} />
