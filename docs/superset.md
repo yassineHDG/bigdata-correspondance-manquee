@@ -18,14 +18,25 @@ Superset : http://127.0.0.1:8088 (`admin`, mot de passe `SUPERSET_ADMIN_PASSWORD
 
 - Taux de correspondances ratées par jour et par aéroport, et taux total. Le taux exclut les paires sans label.
 
-## Reste à faire (critères de #42 non couverts)
+## Décisions de A pour les cinq critères de #42
 
-- **Risque élevé** : la Gold n'a pas de score. Le taux affiché est le taux observé de `missed`, pas la part des paires au-dessus du seuil 0,143. À remplacer par le score une fois la Gold scorée.
-- **Précision et rappel au seuil** : à lire dans les métriques MLflow ou la sortie d'évaluation de B.
-- **Coût métier** : aucun coût d'une alerte inutile ni d'un passager abandonné n'est défini dans le dépôt.
-- **Délai alerte à arrivée prévue** : le schéma des alertes n'a pas d'instant d'émission.
-- **Alternatives par correspondance** : aucune source avant l'application opérateur (#44).
-- **Cube** : `--cube <dossier du cube>` charge `risk_cube` (voir plus bas). Essayé sur l'échantillon, puis sur la Gold complète chez Youssef (voir la section d'essai en fin de document).
+Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'octobre 2024). Case cochée = **décision prise**. Aucun panneau n'est encore livré pour ces critères : la colonne « Panneau » dit ce qui reste à faire. Les chiffres de la validation viennent de A et B ; ils ne sont pas recalculés dans ce dépôt.
+
+- [x] **Risque élevé par aéroport et par jour** (décision 1). Élevé : score ≥ 0,143 (seuil gelé). Moyen : 0,07 inclus à 0,143 exclu. Faible : < 0,07. Mêmes bornes que les écrans de #44. Validation octobre 2024 :
+
+  | Niveau | Part des correspondances | Taux observé de ratées |
+  | --- | ---: | ---: |
+  | Élevé | 7,90 % | 30,0 % |
+  | Moyen | 7,85 % | 9,2 % |
+  | Faible | 84,25 % | 2,0 % |
+
+  « Faible » ne veut pas dire « sûr » : 36 % des correspondances ratées tombent en faible. Le taux observé de la Gold reste un panneau **séparé** du risque prédit. Panneau : la Gold n'a pas de score, le panneau actuel reste le taux observé de `missed` ; la part prédite au-dessus du seuil attend une Gold scorée.
+- [x] **Précision et rappel au seuil** (décision 2). Source : validation octobre 2024 du run gelé `2030ee9f`, au seuil 0,143 : précision 30,03 %, rappel 48,20 %. Jamais le jeu de test, et jamais les 0,3006 et 0,4793 du run de recette de Youssef (seuil 0,144, autre run). Panneau : à créer (chiffres fixes issus de la validation, source citée).
+- [x] **Coût métier** (décision 3). Hypothèse de démonstration explicite : faux positif × 1 et faux négatif × 6, car (1 − 0,143) / 0,143 ≈ 6,0, soit « une correspondance manquée ≈ 6 fois une fausse alerte ». C'est une hypothèse **post-hoc** : elle ne justifie pas l'origine du seuil, qui a été choisi par contrainte (rappel maximal avec une précision d'au moins 0,30). Aucun coût en euros n'est défini. Panneau : à créer avec cette formule, présentée comme hypothèse.
+- [x] **Délai entre l'alerte et l'arrivée prévue de l'entrant** (décision 4). Non mesurable aujourd'hui : le schéma des alertes n'a pas d'instant d'émission. Le futur panneau indiquera « non mesurable » et n'affichera aucun chiffre. Proposition pour un lot ultérieur : ajouter `emitted_at` en UTC, en temps événementiel. Panneau : à créer en l'état « non mesurable ».
+- [x] **Alternatives par correspondance** (décision 5). Panneau à créer avec la mention « en attente de #44 ». Source future : la tranche Silver ATL de novembre 2024 figée, prévue à la PR 3 de #44. Aucune source factice. Panneau : à créer en l'état « en attente ».
+
+Autre point : **cube**. `--cube <dossier du cube>` charge `risk_cube` (voir plus bas). Essayé sur l'échantillon, puis sur la Gold complète chez Youssef (voir la section d'essai en fin de document).
 
 ## Revalidation sur la Gold complète (à lancer là où elle se trouve)
 
@@ -74,7 +85,7 @@ Résultats attendus :
 
 Essayé sur l'échantillon (table Delta écrite à partir de l'échantillon, résultat identique à celui de pandas ; `--cube` avec un cube généré depuis l'échantillon), puis sur la Gold complète chez Youssef (voir la section d'essai en fin de document). Reste à mesurer : la mémoire du driver.
 
-Reste à vérifier après cette étape : les cinq critères listés plus haut et le temps de chargement du tableau sur la volumétrie complète.
+Reste à vérifier après cette étape : les panneaux des cinq critères, une fois créés, et le temps de chargement du tableau sur la volumétrie complète.
 
 ## Essai de recette sur la Gold complète (Youssef, #50 @ d61c6f6)
 
@@ -89,4 +100,4 @@ Reste à vérifier après cette étape : les cinq critères listés plus haut et
 
 Attribution des durées, d'après le rapport de Youssef : les 16 min 8 s sont la durée de la commande d'export lancée avec `--cube`, qui **relance l'export complet** (agrégation Spark de `daily_hub_risk`, puis chargement de `risk_cube`). Elles ne mesurent ni la génération du cube par `python -m src.analytics.cube` (durée non rapportée), ni l'import de `risk_cube` seul (non séparé). L'écart avec les 22 min 32 s du premier export n'est pas expliqué.
 
-L'export, `--cube` et le tableau de bord ont fonctionné. Limites connues : la mémoire du driver pendant l'export et le temps de chargement du tableau de bord n'ont pas été mesurés. Les cinq critères de #42 listés plus haut restent non couverts.
+L'export, `--cube` et le tableau de bord ont fonctionné. Limites connues : la mémoire du driver pendant l'export et le temps de chargement du tableau de bord n'ont pas été mesurés. Les cinq critères de #42 ont une décision (section plus haut) mais aucun panneau livré : ils restent non couverts à l'écran.
