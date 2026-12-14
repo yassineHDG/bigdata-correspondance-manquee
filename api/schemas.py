@@ -43,6 +43,44 @@ class ConnectionItem(BaseModel):
     out_flight: Flight | None = None
 
 
+class ConnectionDetail(ConnectionItem):
+    # Decision-time feature values (never labels). Null means "donnée indisponible".
+    features: dict[str, float | int | str | None] = {}
+
+
+class Alternative(BaseModel):
+    flight_id: str
+    airline: str | None = None
+    number: str | None = None
+    origin: str | None = None
+    dest: str | None = None
+    scheduled_departure: datetime | None = None
+    scheduled_arrival: datetime | None = None
+
+
+class AlternativesPage(BaseModel):
+    connection_id: str
+    availability_verified: Literal[False] = False  # no seat data exists in the sources
+    source_available: bool
+    total: int
+    items: list[Alternative]
+    next_offset: int | None
+
+
+class ImportanceFamily(BaseModel):
+    key: str
+    label: str
+    share: float
+
+
+class Importance(BaseModel):
+    run_id: str
+    model_version: int
+    label: str
+    source: str
+    families: list[ImportanceFamily]
+
+
 class ConnectionPage(BaseModel):
     as_of: datetime
     total: int
