@@ -7,7 +7,7 @@ const PAGE = 7
 
 function Row({ hub, index }: { hub: HubSummary; index: number }) {
   return (
-    <li className="hub-row" style={{ '--i': Math.min(index, 8) } as CSSProperties}>
+    <li className="hub-row" style={{ '--i': Math.min(index, 5) } as CSSProperties}>
       <div className="hub-code">
         <strong>{hub.hub}</strong>
         <span>{hub.scored.toLocaleString('fr-FR')} correspondances</span>

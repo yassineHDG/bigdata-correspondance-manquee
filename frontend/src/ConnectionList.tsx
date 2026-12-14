@@ -1,7 +1,6 @@
 import type { Connection, Level } from './api'
 import { flightName, flightRoute, minutes, percent } from './format'
 import { LEVEL_LABEL, LevelIcon } from './levels'
-import type { CSSProperties } from 'react'
 import type { Group } from './useGroup'
 
 interface Props {
@@ -41,8 +40,8 @@ export function ConnectionGroup({ level, group, selectedId, proposed, onSelect }
             <span>Probabilité estimée</span>
           </div>
           <ul className="rows">
-            {group.items.map((c, index) => (
-              <li key={c.connection_id} style={{ '--i': Math.min(index, 8) } as CSSProperties}>
+            {group.items.map((c) => (
+              <li key={c.connection_id}>
                 <button
                   type="button"
                   className="row"
