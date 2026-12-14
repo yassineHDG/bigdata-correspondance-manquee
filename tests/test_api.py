@@ -347,3 +347,12 @@ def test_real_replay_extract():
     counts = {lv: client.get("/api/v1/connections", params={"level": lv, "limit": 1}).json()["total"]
               for lv in ("high", "medium", "low")}
     assert sum(counts.values()) == 5546 and counts["high"] == 1041  # one alert per high-level score
+
+
+def test_validation_export(data_dir, tmp_path):
+    export = tmp_path / "validation.json"
+    assert TestClient(create_app(data_dir, validation_file=export)).get("/api/v1/model/validation").status_code == 404
+    export.write_text('{"run_id": "r", "model_version": 1, "threshold": 0.143, "precision": 0.3003, "recall": 0.482,'
+                      ' "period": "p", "source": "s"}', encoding="utf-8")
+    body = TestClient(create_app(data_dir, validation_file=export)).get("/api/v1/model/validation").json()
+    assert (body["threshold"], body["precision"], body["recall"]) == (0.143, 0.3003, 0.482)

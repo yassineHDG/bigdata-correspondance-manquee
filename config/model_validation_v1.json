@@ -1,0 +1,9 @@
+{
+  "run_id": "2030ee9f0c6c4d3d947d617a0e256c92",
+  "model_version": 1,
+  "threshold": 0.143,
+  "precision": 0.3003,
+  "recall": 0.4820,
+  "period": "validation d'octobre 2024",
+  "source": "Validation du run gelé 2030ee9f au seuil 0,143, recalculée par B le 14 décembre 2026 (tp, fp et fn retrouvés exactement). Jamais le test, jamais les valeurs du run de recette (seuil 0,144). Export ponctuel hors API, non recalculé dans ce dépôt."
+}

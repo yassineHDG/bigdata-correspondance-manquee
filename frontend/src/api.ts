@@ -96,6 +96,17 @@ export const getAlternatives = (id: string, offset: number, signal?: AbortSignal
 
 export const getImportance = (signal?: AbortSignal) => getJson<Importance>('/api/v1/model/importance', {}, signal)
 
+export interface Validation {
+  run_id: string
+  threshold: number
+  precision: number
+  recall: number
+  period: string
+  source: string
+}
+
+export const getValidation = (signal?: AbortSignal) => getJson<Validation>('/api/v1/model/validation', {}, signal)
+
 export interface HubSummary {
   hub: string
   scored: number

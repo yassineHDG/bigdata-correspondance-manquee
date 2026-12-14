@@ -1,6 +1,6 @@
 import { TabBar } from 'glisse'
 import { useEffect, useState } from 'react'
-import { getMeta, type Connection, type HubSummary, type Level, type Meta } from './api'
+import { getMeta, getValidation, type Connection, type HubSummary, type Level, type Meta, type Validation } from './api'
 import { ReplayBar } from './ReplayBar'
 import { ConnectionGroup, SORTS, type Sort } from './ConnectionList'
 import { useHubs } from './useHubs'
@@ -44,6 +44,12 @@ function useRoute(): Route {
 
 // Contexte du modèle, lu dans l'API : seuil et niveaux. Précision et rappel de validation ne sont pas exposés par l'API.
 function ModelFooter({ meta }: { meta: Meta | null }) {
+  const [validation, setValidation] = useState<Validation | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    getValidation(controller.signal).then(setValidation).catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   if (!meta || typeof meta.threshold !== 'number') return null
   const n = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 3 })
   return (
@@ -53,6 +59,11 @@ function ModelFooter({ meta }: { meta: Meta | null }) {
         Les probabilités sont estimées par le modèle, pas constatées. Seuil d'alerte : {n(meta.threshold)}. Risque élevé : à partir de {n(meta.threshold)}. Risque moyen : de {n(meta.medium_min)} à moins de{' '}
         {n(meta.threshold)}. Risque faible : moins de {n(meta.medium_min)}.
       </p>
+      {validation && (
+        <p>
+          Sur la {validation.period}, au seuil {n(validation.threshold)} : précision {ratio(validation.precision)}, rappel {ratio(validation.recall)}. Ces mesures viennent de la validation, pas du test. {validation.source}
+        </p>
+      )}
       <p>{decisionWindow(meta.decision_time_min, meta.decision_time_max)}. Exécution {meta.run_id.slice(0, 8)}.</p>
     </footer>
   )
