@@ -356,3 +356,15 @@ def test_validation_export(data_dir, tmp_path):
                       ' "period": "p", "source": "s"}', encoding="utf-8")
     body = TestClient(create_app(data_dir, validation_file=export)).get("/api/v1/model/validation").json()
     assert (body["threshold"], body["precision"], body["recall"]) == (0.143, 0.3003, 0.482)
+
+
+def test_validation_export_matches_the_frozen_run():
+    """The committed export belongs to the run and threshold frozen in config/thresholds.yaml."""
+    import json
+    import yaml
+    root = Path(__file__).resolve().parents[1] / "config"
+    frozen = yaml.safe_load((root / "thresholds.yaml").read_text(encoding="utf-8"))
+    export = json.loads((root / "model_validation_v1.json").read_text(encoding="utf-8"))
+    assert export["run_id"] == frozen["run_id"]
+    assert export["threshold"] == frozen["threshold"]
+    assert export["model_version"] == frozen["model_version"]

@@ -41,7 +41,6 @@ function useRoute(): Route {
   return route
 }
 
-// Contexte du modèle, lu dans l'API : seuil et niveaux. Précision et rappel de validation ne sont pas exposés par l'API.
 const pct2 = (v: number) => `${(v * 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0%`
 
 // Contexte du modèle, lu dans l'API : seuil, niveaux, précision et rappel de la validation.
