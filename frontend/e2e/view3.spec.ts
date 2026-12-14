@@ -22,6 +22,8 @@ test('vue 3 : aéroports, niveaux, estimations, lien vers la liste filtrée', as
   for (const label of ['Risque élevé', 'Risque moyen', 'Risque faible']) await expect(rows.first().getByText(label, { exact: true })).toBeVisible()
   await expect(page.getByText(/rebook/i)).toHaveCount(0)
 
+  // axe lit les couleurs rendues : attendre la fin des animations d'entrée (opacité intermédiaire).
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
   const result = await new AxeBuilder({ page }).analyze()
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
   if (captureDir) await page.screenshot({ path: `${captureDir}/vue3-${info.project.name}-1280x800.png`, fullPage: true })

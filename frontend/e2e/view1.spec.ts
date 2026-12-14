@@ -41,6 +41,8 @@ test('vue 1 : données réelles, bandeau, niveaux, accessibilité', async ({ pag
   await expect(page.getByRole('status').filter({ hasText: "Proposée à l'opérateur" })).toBeVisible()
   expect(writes).toEqual([])
 
+  // axe lit les couleurs rendues : attendre la fin des animations d'entrée (opacité intermédiaire).
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
   const result = await new AxeBuilder({ page }).analyze()
   info.annotations.push({ type: 'axe', description: `${result.violations.length} violation(s)` })
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])

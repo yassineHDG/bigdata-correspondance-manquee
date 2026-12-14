@@ -1,23 +1,23 @@
 :root {
-  /* Direction : console d'opérations, précise, calme, lisible la nuit. Rampe encre, un seul accent bleu clair,
+  /* Direction : console d'opérations, précise, calme, lisible la nuit. Rampe graphite neutre, un seul accent cyan,
      trois teintes de niveau réduites, toujours avec un libellé et une icône. */
   --font-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
   --font-data: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
-  --bg: #0b0d14;
-  --surface: #11141c;
-  --wash: #1a1e28;
-  --line: rgba(238, 240, 245, 0.08);
-  --line-strong: rgba(238, 240, 245, 0.16);
-  --ink: #eef0f5;
-  --ink-soft: #a3a9b8;
-  --muted: #8d95a8;
-  --accent: #6fa8ff;
-  --brand: #eef0f5;
-  --btn: #1a1e28;
-  --signal: #e5484d;
+  --bg: #141415;
+  --surface: #19191b;
+  --wash: #232325;
+  --line: rgba(237, 237, 237, 0.08);
+  --line-strong: rgba(237, 237, 237, 0.16);
+  --ink: #ededed;
+  --ink-soft: #a1a1a6;
+  --muted: #909096;
+  --accent: #5cc8d6;
+  --brand: #ededed;
+  --btn: #232325;
+  --signal: #f0605f;
   --amber: #e0a43a;
   --calm: #4cc38a;
-  --focus: #6fa8ff;
+  --focus: #5cc8d6;
   --radius: 12px;
   /* Échelle de mouvement transitions.dev (transitions-polish) : durées, courbes, distances, flou. */
   /* Durations */
