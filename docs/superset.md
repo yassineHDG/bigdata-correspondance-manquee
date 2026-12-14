@@ -25,7 +25,7 @@ Superset : http://127.0.0.1:8088 (`admin`, mot de passe `SUPERSET_ADMIN_PASSWORD
 - **Coût métier** : aucun coût d'une alerte inutile ni d'un passager abandonné n'est défini dans le dépôt.
 - **Délai alerte à arrivée prévue** : le schéma des alertes n'a pas d'instant d'émission.
 - **Alternatives par correspondance** : aucune source avant l'application opérateur (#44).
-- **Cube** : `--cube <dossier du cube>` charge `risk_cube` (voir plus bas). Essayé sur l'échantillon seulement.
+- **Cube** : `--cube <dossier du cube>` charge `risk_cube` (voir plus bas). Essayé sur l'échantillon, puis sur la Gold complète chez Youssef (voir la section d'essai en fin de document).
 
 ## Revalidation sur la Gold complète (à lancer là où elle se trouve)
 
@@ -72,7 +72,7 @@ Résultats attendus :
 - `SUM(missed_pairs) / SUM(labelled_pairs)` dans Postgres est égal au grand nombre du tableau, et au même calcul fait avec Spark sur le même snapshot Delta.
 - Le graphique par jour et par aéroport affiche toutes les dates du périmètre, sans trou inexpliqué.
 
-Essayé sur l'échantillon seulement : le chemin Delta (table Delta écrite à partir de l'échantillon, résultat identique à celui de pandas) et `--cube` avec un cube généré depuis l'échantillon. Leur usage sur la Gold complète est à valider chez Youssef : durée, mémoire du driver et chemin exact du cube.
+Essayé sur l'échantillon (table Delta écrite à partir de l'échantillon, résultat identique à celui de pandas ; `--cube` avec un cube généré depuis l'échantillon), puis sur la Gold complète chez Youssef (voir la section d'essai en fin de document). Reste à mesurer : la mémoire du driver.
 
 Reste à vérifier après cette étape : les cinq critères listés plus haut et le temps de chargement du tableau sur la volumétrie complète.
 
@@ -84,7 +84,9 @@ Reste à vérifier après cette étape : les cinq critères listés plus haut et
 | Export `daily_hub_risk` | 22 min 32 s |
 | Lignes de `daily_hub_risk` | 4 392 |
 | Taux global de correspondances ratées | 0,072556 |
-| Cube `train` (`python -m src.analytics.cube`, durée) | 16 min 8 s |
+| Commande `export_serving --gold ... --cube $run/gold/cube/train` (durée totale) | 16 min 8 s |
 | Lignes de `risk_cube` | 2 338 |
+
+Attribution des durées, d'après le rapport de Youssef : les 16 min 8 s sont la durée de la commande d'export lancée avec `--cube`, qui **relance l'export complet** (agrégation Spark de `daily_hub_risk`, puis chargement de `risk_cube`). Elles ne mesurent ni la génération du cube par `python -m src.analytics.cube` (durée non rapportée), ni l'import de `risk_cube` seul (non séparé). L'écart avec les 22 min 32 s du premier export n'est pas expliqué.
 
 L'export, `--cube` et le tableau de bord ont fonctionné. Limites connues : la mémoire du driver pendant l'export et le temps de chargement du tableau de bord n'ont pas été mesurés. Les cinq critères de #42 listés plus haut restent non couverts.
