@@ -11,8 +11,8 @@ from fastapi import FastAPI, HTTPException, Query
 
 from api.levels import HIGH_MIN, MEDIUM_MIN, level_of, score_range
 from api.schemas import (Alternative, AlternativesPage, ConnectionDetail, ConnectionItem, ConnectionPage, Flight,
-                         Importance, Meta)
-from api.store import SCORES, TIME, Store
+                         HubPage, HubSummary, Importance, Meta)
+from api.store import ALERTS, FEATURES, SCORES, TIME, Store
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_LIMIT = 200
@@ -108,6 +108,57 @@ def create_app(data_dir: Path | None = None, importance_file: Path | None = None
         if more and items:
             nxt = base64.urlsafe_b64encode(json.dumps([items[-1].score, items[-1].connection_id]).encode()).decode()
         return ConnectionPage(as_of=as_of, total=total, items=items, next_cursor=nxt)
+
+    def hub_page(as_of: datetime | None) -> HubPage:
+        table = load()
+        if as_of is None:
+            as_of = pc.max(table[TIME]).as_py() if table.num_rows else datetime.now(timezone.utc)
+        if as_of.tzinfo is None:
+            as_of = as_of.replace(tzinfo=timezone.utc)
+        day = as_of.astimezone(timezone.utc).date()
+
+        def today(frame):
+            return frame[(frame[TIME] <= as_of) & (frame[TIME].dt.tz_convert("UTC").dt.date == day)]
+
+        scores = today(table.to_pandas().drop_duplicates("connection_id"))
+        cols = store.columns(FEATURES, ["connection_id", "route_arr_delay_mean_30d", "hub_hour_dep_delay_rate_30d"])
+        if cols is not None:
+            scores = scores.merge(cols.to_pandas().drop_duplicates("connection_id"), on="connection_id", how="left")
+        for column in ("route_arr_delay_mean_30d", "hub_hour_dep_delay_rate_30d"):
+            if column not in scores:
+                scores[column] = None
+        alerts = store.columns(ALERTS, ["connection_id", "hub", TIME])
+        if alerts is not None:
+            alerts = alerts.to_pandas().drop_duplicates("connection_id")
+            if alerts[TIME].dt.tz is None:
+                alerts[TIME] = alerts[TIME].dt.tz_localize("UTC")
+            alert_counts = today(alerts).groupby("hub").size()
+        else:
+            alert_counts = scores[scores["decision"] == 1].groupby("hub").size()
+        hubs = []
+        for code, group in scores.groupby("hub"):
+            high = int((group["score"] >= high_min).sum())
+            medium = int(((group["score"] >= MEDIUM_MIN) & (group["score"] < high_min)).sum())
+            mean = lambda column: None if group[column].dropna().empty else float(group[column].dropna().astype(float).mean())
+            hubs.append(HubSummary(
+                hub=code, scored=len(group), high=high, medium=medium, low=len(group) - high - medium,
+                high_rate=high / len(group), alerts=int(alert_counts.get(code, 0)),
+                mean_route_arr_delay_min=mean("route_arr_delay_mean_30d"), mean_hub_dep_late_rate=mean("hub_hour_dep_delay_rate_30d")))
+        hubs.sort(key=lambda h: (-h.high_rate, h.hub))
+        return HubPage(as_of=as_of, day=day.isoformat(), window_start=scores[TIME].min() if len(scores) else None,
+                       window_end=scores[TIME].max() if len(scores) else None,
+                       alerts_source="alerts" if alerts is not None else "scores", hubs=hubs)
+
+    @app.get("/api/v1/hubs", response_model=HubPage)
+    def hubs(as_of: datetime | None = Query(None, description="Replay clock (UTC). Default: latest decision time.")):
+        return hub_page(as_of)
+
+    @app.get("/api/v1/hubs/{hub}", response_model=HubSummary)
+    def one_hub(hub: str, as_of: datetime | None = None):
+        found = [h for h in hub_page(as_of).hubs if h.hub == hub]
+        if not found:
+            raise HTTPException(404, "Unknown hub")
+        return found[0]
 
     def one_connection(connection_id: str):
         table = store.scores(["connection_id", "hub", TIME, "score", "decision"], pc.field("connection_id") == connection_id) \

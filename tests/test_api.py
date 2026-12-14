@@ -218,8 +218,56 @@ def test_committed_importance_export_is_consistent():
     assert data["run_id"] == RUN and "n'expliquent pas" in data["source"]
 
 
+def test_hubs_count_levels_with_the_same_bounds_as_the_list(client):
+    body = client.get("/api/v1/hubs").json()
+    by_hub = {h["hub"]: h for h in body["hubs"]}
+    # 0.143 is high, 0.07 is medium, 0.0699 is low.
+    assert (by_hub["ATL"]["high"], by_hub["ATL"]["medium"], by_hub["ATL"]["low"]) == (2, 2, 1)
+    assert (by_hub["ORD"]["high"], by_hub["ORD"]["medium"], by_hub["ORD"]["low"]) == (2, 1, 1)
+    assert (by_hub["DFW"]["high"], by_hub["DFW"]["medium"], by_hub["DFW"]["low"]) == (2, 0, 1)
+    assert sum(h["scored"] for h in body["hubs"]) == 12 and body["day"] == "2024-07-01"
+    assert by_hub["ATL"]["high_rate"] == pytest.approx(2 / 5)
+    # Same counts as the list endpoint, hub by hub.
+    for hub, item in by_hub.items():
+        listed = client.get("/api/v1/connections", params={"hub": hub, "level": "high", "limit": 200}).json()["items"]
+        assert len(listed) == item["high"]
+
+
+def test_hubs_are_sorted_by_predicted_share_then_code(client):
+    rates = [(h["high_rate"], h["hub"]) for h in client.get("/api/v1/hubs").json()["hubs"]]
+    assert [h for _, h in rates] == ["DFW", "ORD", "ATL"]
+
+
+def test_hubs_context_columns_are_means_known_at_decision_time_or_null(client):
+    by_hub = {h["hub"]: h for h in client.get("/api/v1/hubs").json()["hubs"]}
+    assert by_hub["ATL"]["mean_route_arr_delay_min"] == 4.5
+    assert by_hub["DFW"]["mean_route_arr_delay_min"] is None  # no feature row: null, never zero
+    assert by_hub["ATL"]["mean_hub_dep_late_rate"] is None  # column absent from the fixture
+    assert "missed" not in by_hub["ATL"] and "raw_score" not in by_hub["ATL"]
+
+
+def test_hubs_follow_the_replay_clock(client):
+    early = client.get("/api/v1/hubs", params={"as_of": "2024-07-01T12:02:00Z"}).json()
+    assert sum(h["scored"] for h in early["hubs"]) == 3
+    assert early["window_end"] == "2024-07-01T12:02:00Z"
+    assert client.get("/api/v1/hubs", params={"as_of": "2024-07-01T11:00:00Z"}).json()["hubs"] == []
+
+
+def test_one_hub_and_unknown_hub(client):
+    assert client.get("/api/v1/hubs/ORD").json()["scored"] == 4
+    assert client.get("/api/v1/hubs/XXX").status_code == 404
+
+
+def test_alert_counts_come_from_the_alerts_table_when_present(data_dir):
+    alerts = scores_table().filter(pa.array([r[3] >= 0.143 for r in ROWS]))
+    (data_dir / "connection_alerts").mkdir()
+    pq.write_table(alerts, data_dir / "connection_alerts" / "p.parquet")
+    body = TestClient(create_app(data_dir)).get("/api/v1/hubs").json()
+    assert body["alerts_source"] == "alerts" and {h["hub"]: h["alerts"] for h in body["hubs"]} == {"ATL": 2, "ORD": 2, "DFW": 2}
+
+
 @pytest.mark.parametrize("method", ["post", "put", "delete"])
-@pytest.mark.parametrize("path", ["/api/v1/connections/c01", "/api/v1/connections/c01/alternatives", "/api/v1/model/importance"])
+@pytest.mark.parametrize("path", ["/api/v1/hubs", "/api/v1/hubs/ATL", "/api/v1/connections/c01", "/api/v1/connections/c01/alternatives", "/api/v1/model/importance"])
 def test_new_routes_refuse_writes(client, method, path):
     assert getattr(client, method)(path).status_code == 405
 
