@@ -6,6 +6,7 @@
 !api
 !config/model_importance_v1.json
 !config/thresholds.yaml
+!config/model_validation_v1.json
 !frontend
 !docker/web/nginx.conf
 **/__pycache__

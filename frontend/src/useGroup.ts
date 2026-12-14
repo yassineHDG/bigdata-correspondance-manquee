@@ -13,7 +13,7 @@ export interface Group {
   loadingMore: boolean
 }
 
-export function useGroup(level: Level, hub: string, enabled: boolean): Group {
+export function useGroup(level: Level, hub: string, enabled: boolean, asOf?: string): Group {
   const [state, setState] = useState<Omit<Group, 'more' | 'loadingMore'>>({ status: 'loading', items: [], total: 0, cursor: null, asOf: null })
   const [loadingMore, setLoadingMore] = useState(false)
   const cursor = useRef<string | null>(null)
@@ -22,7 +22,7 @@ export function useGroup(level: Level, hub: string, enabled: boolean): Group {
     if (!enabled) return
     const controller = new AbortController()
     setState({ status: 'loading', items: [], total: 0, cursor: null, asOf: null })
-    getConnections({ level, hub: hub || undefined, limit: PAGE_SIZE }, controller.signal)
+    getConnections({ level, hub: hub || undefined, limit: PAGE_SIZE, asOf }, controller.signal)
       .then((page) => {
         cursor.current = page.next_cursor
         setState({ status: 'ready', items: page.items, total: page.total, cursor: page.next_cursor, asOf: page.as_of })
@@ -32,19 +32,19 @@ export function useGroup(level: Level, hub: string, enabled: boolean): Group {
         void error
       })
     return () => controller.abort()
-  }, [level, hub, enabled])
+  }, [level, hub, enabled, asOf])
 
   const more = useCallback(() => {
     if (!cursor.current) return
     setLoadingMore(true)
-    getConnections({ level, hub: hub || undefined, limit: PAGE_SIZE, cursor: cursor.current })
+    getConnections({ level, hub: hub || undefined, limit: PAGE_SIZE, cursor: cursor.current, asOf })
       .then((page) => {
         cursor.current = page.next_cursor
         setState((s) => ({ ...s, items: [...s.items, ...page.items], cursor: page.next_cursor }))
       })
       .catch(() => setState((s) => ({ ...s, status: 'error' })))
       .finally(() => setLoadingMore(false))
-  }, [level, hub])
+  }, [level, hub, asOf])
 
   return { ...state, more, loadingMore }
 }

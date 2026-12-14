@@ -102,6 +102,16 @@ class Importance(BaseModel):
     families: list[ImportanceFamily]
 
 
+class Validation(BaseModel):
+    run_id: str
+    model_version: int
+    threshold: float
+    precision: float
+    recall: float
+    period: str
+    source: str
+
+
 class ConnectionPage(BaseModel):
     as_of: datetime
     total: int

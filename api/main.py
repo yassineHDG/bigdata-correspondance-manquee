@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 
 from api.levels import HIGH_MIN, MEDIUM_MIN, level_of, score_range
 from api.schemas import (Alternative, AlternativesPage, ConnectionDetail, ConnectionItem, ConnectionPage, Flight,
-                         HubPage, HubSummary, Importance, Meta)
+                         HubPage, HubSummary, Importance, Meta, Validation)
 from api.store import ALERTS, FEATURES, SCORES, TIME, Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +46,8 @@ def once(frame):
     return frame.sort_values([TIME, "connection_id"], kind="stable").drop_duplicates("connection_id")
 
 
-def create_app(data_dir: Path | None = None, importance_file: Path | None = None) -> FastAPI:
+def create_app(data_dir: Path | None = None, importance_file: Path | None = None,
+               validation_file: Path | None = None) -> FastAPI:
     store = Store(data_dir or os.environ.get("VOLS_API_DATA_DIR", ROOT / "data" / "api"),
                   ROOT / "config" / "thresholds.yaml")
     high_min = float(store.config["threshold"])
@@ -202,6 +203,13 @@ def create_app(data_dir: Path | None = None, importance_file: Path | None = None
         if not Path(path).is_file():
             raise HTTPException(404, "No model importance export")
         return Importance(**json.loads(Path(path).read_text(encoding="utf-8")))
+
+    @app.get("/api/v1/model/validation", response_model=Validation)
+    def validation():
+        path = validation_file or ROOT / "config" / "model_validation_v1.json"
+        if not Path(path).is_file():
+            raise HTTPException(404, "No model validation export")
+        return Validation(**json.loads(Path(path).read_text(encoding="utf-8")))
 
     return app
 
