@@ -1,0 +1,4 @@
+# Risk levels of a scored connection. The bounds were validated on the October 2024 validation split.
+# high is the frozen alert threshold and must equal the threshold of config/thresholds.yaml.
+high: 0.143
+medium: 0.07
