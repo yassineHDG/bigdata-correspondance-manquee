@@ -1,0 +1,9 @@
+# Read-only API (api/). Install: pip install -r requirements-api.txt
+fastapi==0.168.0
+uvicorn==0.56.0
+deltalake==1.7.0
+pyarrow==21.0.0
+pandas==2.3.3
+PyYAML
+httpx==0.29.0
+pytest
