@@ -38,7 +38,10 @@ def daily_hub_risk_spark(gold):
 
 
 def daily_hub_levels_spark(scores):
-    """Scored pairs per UTC decision day, hub and split, by risk level (columns of the batch scoring job)."""
+    """Scored pairs per UTC decision day, hub and split, by risk level, with the share of high-risk pairs.
+
+    Reads only the scores table of src.ml.scoring_batch (October 2024): no Gold row and no label.
+    """
     from pyspark.sql import functions as F
 
     def count_level(name):
@@ -46,15 +49,11 @@ def daily_hub_levels_spark(scores):
 
     out = scores.groupBy(F.to_date("in_crs_dep_ts_utc").alias("day"), "hub", "split").agg(
         F.count(F.lit(1)).alias("scored_pairs"), count_level("high"), count_level("medium"), count_level("low"))
-    return out.toPandas().sort_values(["day", "hub", "split"], ignore_index=True)
-
-
-def with_levels(daily, levels):
-    """Left-join the level counts onto daily_hub_risk. Days without scores keep empty (NULL) level columns."""
-    counts = ["scored_pairs", "high_pairs", "medium_pairs", "low_pairs"]
-    out = daily.merge(levels, on=["day", "hub", "split"], how="left")
-    out[counts] = out[counts].astype("Int64")
-    out["high_share"] = out["high_pairs"] / out["scored_pairs"].where(out["scored_pairs"] > 0)
+    out = out.toPandas().sort_values(["day", "hub", "split"], ignore_index=True)
+    if set(out["split"]) - {"valid"}:
+        raise ValueError(f"scores outside the validation split: {sorted(set(out['split']) - {'valid'})}")
+    out = out.astype({c: "int64" for c in ("scored_pairs", "high_pairs", "medium_pairs", "low_pairs")})
+    out["high_share"] = out["high_pairs"] / out["scored_pairs"]
     return out
 
 
@@ -90,21 +89,23 @@ def read_daily_hub_risk(gold, spark_memory="2g"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gold", type=Path, required=True,
+    parser.add_argument("--gold", type=Path,
                         help="ml_connection_features: the Delta table of an Airflow run, or the Parquet sample")
     parser.add_argument("--cube", type=Path, help="folder holding risk_cube/ written by src.analytics.cube, "
                         "for example <run>/gold/cube/train")
     parser.add_argument("--scores", type=Path, help="gold/connection_scores_valid written by src.ml.scoring_batch: "
-                        "adds the scored_pairs, high_pairs, medium_pairs, low_pairs and high_share columns "
-                        "to daily_hub_risk (empty where a day is not scored)")
+                        "loads the daily_hub_levels table from the scores alone, without reading the Gold")
     parser.add_argument("--spark-memory", default="2g", help="driver memory when the Gold is a Delta table")
     parser.add_argument("--url", default=os.environ.get("SERVING_DB_URL", DEFAULT_URL))
     args = parser.parse_args()
+    if not (args.gold or args.scores or args.cube):
+        parser.error("give at least one of --gold, --scores and --cube")
     engine = create_engine(args.url)
-    daily = read_daily_hub_risk(args.gold.resolve(), args.spark_memory)
+    tables = {}
+    if args.gold:
+        tables["daily_hub_risk"] = read_daily_hub_risk(args.gold.resolve(), args.spark_memory)
     if args.scores:
-        daily = with_levels(daily, read_daily_hub_levels(args.scores.resolve(), args.spark_memory))
-    tables = {"daily_hub_risk": daily}
+        tables["daily_hub_levels"] = read_daily_hub_levels(args.scores.resolve(), args.spark_memory)
     if args.cube:
         tables["risk_cube"] = pd.read_parquet(args.cube / "risk_cube")
     for name, frame in tables.items():

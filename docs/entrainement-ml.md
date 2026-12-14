@@ -74,11 +74,14 @@ complet supplémentaire est noté ici avec sa raison.
 `python -B -m src.ml.scoring_batch --gold <run>/gold/ml_connection_features` score la
 **validation seule** (octobre 2024, hors échantillon d'entraînement) avec le modèle v1 du
 registre et le seuil gelé 0,143 de `config/thresholds.yaml`. Pas de ré-entraînement, registre
-inchangé. Le job n'a pas d'option de split : il retient les mois de validation avant toute autre
-lecture, donc le test n'est jamais lu ni scoré. Le test reste non scoré.
+inchangé. Le job n'a pas d'option de split. La Gold étant partitionnée par `year` et `month`, il
+filtre d'abord les partitions `year = 2024` et `month = 10`, puis l'horodatage UTC de
+décision : Spark élague les partitions de novembre et décembre et n'ouvre jamais leurs
+fichiers (test `test_test_partitions_are_pruned_and_never_opened`). Le test reste non scoré.
 
-Le résultat est écrit dans `gold/connection_scores_valid` (jamais `gold/connection_scores`, que
-lisent les alertes : aucune alerte ni message Kafka n'est produit). Colonnes : `connection_id`,
+Le résultat est écrit dans `gold/connection_scores_valid`, seule destination acceptée
+(jamais `gold/connection_scores`, que lisent les alertes, ni `gold/connection_alerts` :
+aucune alerte ni message Kafka n'est produit). `--overwrite` ne remplace que cette table. Colonnes : `connection_id`,
 `hub`, `in_crs_dep_ts_utc`, `raw_score`, `score`, `decision` (1 = score ≥ seuil), `level`,
 `split`, `model_version`, `run_id`, `threshold`. Le label `missed` n'y est pas copié. Le job
 affiche en JSON la version Delta de la Gold lue, les comptes par niveau avec le taux observé
@@ -88,10 +91,11 @@ Niveaux (`config/levels.yaml`, validés sur la validation d'octobre 2024) : éle
 score ≥ 0,143 (le seuil gelé, vérifié au chargement), moyen de 0,07 inclus à 0,143 exclu,
 faible en dessous. La borne 0,07 est une convention : aucune cassure n'existe autour de 0,07.
 
-`python -m src.analytics.export_serving --gold ... --scores <run>/gold/connection_scores_valid`
-ajoute à `daily_hub_risk` les colonnes `scored_pairs`, `high_pairs`, `medium_pairs`,
-`low_pairs` et `high_share`. Elles sont vides pour les jours non scorés (train et test).
-Sans `--scores`, l'export est inchangé.
+`python -m src.analytics.export_serving --scores <run>/gold/connection_scores_valid` charge
+la table `daily_hub_levels` (`day`, `hub`, `split`, `scored_pairs`, `high_pairs`,
+`medium_pairs`, `low_pairs`, `high_share`) à partir des scores seuls : la Gold n'est pas
+relue, ni ses labels, ni le test. Elle ne contient que la validation et refuse toute autre
+valeur de `split`. `daily_hub_risk` (`--gold`) reste inchangée.
 
 ## Suivi MLflow
 

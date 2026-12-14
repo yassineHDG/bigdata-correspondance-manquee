@@ -32,9 +32,16 @@ OUTPUT_COLUMNS = ("connection_id", "hub", DECISION_TS_COLUMN, "raw_score", "scor
 
 
 def validation_rows(gold):
-    """Rows of the validation months only, selected before any other step reads the data."""
-    in_scope = (F.year(DECISION_TS_COLUMN) == GOLD_YEAR) & F.month(DECISION_TS_COLUMN).isin(SPLIT_MONTHS[SCORED_SPLIT])
-    rows = add_split_column(gold.where(in_scope)).where(F.col("split") == SCORED_SPLIT)
+    """Rows of the validation months only, selected before any other step reads the data.
+
+    The Gold is partitioned by year and month: the partition filter comes first, so Spark prunes the
+    test partitions (November, December) and never opens their files. The UTC decision timestamp is
+    checked as well, so a row filed under the wrong partition cannot slip in.
+    """
+    months = SPLIT_MONTHS[SCORED_SPLIT]
+    partitions = (F.col("year") == GOLD_YEAR) & F.col("month").isin(months)
+    in_scope = (F.year(DECISION_TS_COLUMN) == GOLD_YEAR) & F.month(DECISION_TS_COLUMN).isin(months)
+    rows = add_split_column(gold.where(partitions).where(in_scope)).where(F.col("split") == SCORED_SPLIT)
     keep = ["connection_id", "hub", DECISION_TS_COLUMN, "split", LABEL_COLUMN, *FEATURE_COLUMNS]
     rows = rows.select(*dict.fromkeys(keep))
     for column in NUMERIC_FEATURES:
@@ -74,19 +81,25 @@ def summarise(scored):
                              "recall": tp / (tp + fn) if tp + fn else None}}
 
 
+def check_output(output, overwrite):
+    """Only the dedicated validation scores table may be written, and replaced only with --overwrite."""
+    if output.name != SCORE_TABLE:
+        raise SystemExit(f"the output must be a folder named {SCORE_TABLE}, got {output.name}")
+    if output.exists() and not overwrite:
+        raise SystemExit(f"{output} exists: pass --overwrite to replace it")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gold", type=Path, required=True, help="ml_connection_features Delta table of a run")
-    parser.add_argument("--output", type=Path, help=f"scores table, default <gold parent>/{SCORE_TABLE}")
+    parser.add_argument("--output", type=Path, help=f"scores table, a folder named {SCORE_TABLE}; "
+                        f"default <gold parent>/{SCORE_TABLE}")
     parser.add_argument("--spark-memory", default="4g")
-    parser.add_argument("--overwrite", action="store_true", help="replace an existing scores table")
+    parser.add_argument("--overwrite", action="store_true", help=f"replace an existing {SCORE_TABLE} table")
     args = parser.parse_args()
     gold = args.gold.resolve()
     output = (args.output or gold.parent / SCORE_TABLE).resolve()
-    if output.name == "connection_scores":
-        raise SystemExit("connection_scores feeds the alerts: choose another output")
-    if output.exists() and not args.overwrite:
-        raise SystemExit(f"{output} exists: pass --overwrite to replace it")
+    check_output(output, args.overwrite)
 
     from delta.tables import DeltaTable
 

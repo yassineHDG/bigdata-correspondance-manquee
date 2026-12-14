@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.analytics.export_serving import daily_hub_levels_spark, daily_hub_risk, with_levels
+from src.analytics.export_serving import daily_hub_levels_spark, daily_hub_risk
 
 SAMPLE = Path(__file__).resolve().parents[1] / "data/sample-gold/ml_connection_features"
 
@@ -67,31 +67,44 @@ def test_cli_loads_the_sample_and_a_cube_folder(spark, tmp_path, monkeypatch):
         assert connection.execute("select count(*) from risk_cube").fetchone()[0] > 0
 
 
-def test_levels_are_joined_by_day_hub_and_split_and_left_empty_elsewhere(spark_plain):
+def test_levels_table_reads_only_validation_scores(spark):
     from datetime import datetime
 
-    daily = daily_hub_risk(pd.DataFrame({
-        "in_crs_dep_ts_utc": pd.to_datetime(["2024-10-01 08:00", "2024-10-01 09:00", "2024-10-02 08:00", "2024-11-01 08:00"]),
-        "hub": "ATL", "split": ["valid", "valid", "valid", "test"], "missed": [1.0, 0.0, 0.0, 1.0],
-    }))
-    scores = spark_plain.createDataFrame(pd.DataFrame({
-        "in_crs_dep_ts_utc": [datetime(2024, 10, 1, 8), datetime(2024, 10, 1, 9), datetime(2024, 10, 2, 8)],
-        "hub": "ATL", "split": "valid", "level": ["high", "low", "medium"],
-    }))
-    joined = with_levels(daily, daily_hub_levels_spark(scores))
-    out = joined.set_index(["day", "split"])
-    first = out.loc[(pd.Timestamp("2024-10-01").date(), "valid")]
+    scores = spark.createDataFrame([
+        (datetime(2024, 10, 1, 8), "ATL", "valid", "high"), (datetime(2024, 10, 1, 9), "ATL", "valid", "low"),
+        (datetime(2024, 10, 2, 8), "ATL", "valid", "medium"),
+    ], "in_crs_dep_ts_utc timestamp, hub string, split string, level string")
+    out = daily_hub_levels_spark(scores)
+    assert list(out.columns) == ["day", "hub", "split", "scored_pairs", "high_pairs", "medium_pairs", "low_pairs", "high_share"]
+    first = out.iloc[0]
     assert (first["scored_pairs"], first["high_pairs"], first["medium_pairs"], first["low_pairs"], first["high_share"]) == (2, 1, 0, 1, 0.5)
-    test_day = out.loc[(pd.Timestamp("2024-11-01").date(), "test")]
-    assert pd.isna(test_day["scored_pairs"]) and pd.isna(test_day["high_share"])
-    assert list(joined.columns[:7]) == ["day", "hub", "split", "pairs", "labelled_pairs", "missed_pairs", "missed_rate"]
+    test_rows = spark.createDataFrame([(datetime(2024, 11, 1, 8), "ATL", "test", "high")],
+                                      "in_crs_dep_ts_utc timestamp, hub string, split string, level string")
+    with pytest.raises(ValueError, match="outside the validation split"):
+        daily_hub_levels_spark(scores.unionByName(test_rows))
 
 
-@pytest.fixture()
-def spark_plain():
-    pyspark_sql = pytest.importorskip("pyspark.sql")
-    session = (pyspark_sql.SparkSession.builder.master("local[1]").appName("export-levels-tests")
-               .config("spark.ui.enabled", "false").config("spark.sql.shuffle.partitions", "1")
-               .config("spark.sql.session.timeZone", "UTC").getOrCreate())
-    yield session
-    session.stop()
+def test_cli_scores_alone_never_reads_the_gold(spark, tmp_path, monkeypatch):
+    import sqlite3
+    import sys
+    from datetime import datetime
+
+    from src.analytics import export_serving
+
+    scores = tmp_path / "connection_scores_valid"
+    spark.createDataFrame([(datetime(2024, 10, 1, 8), "ATL", "valid", "high")],
+                          "in_crs_dep_ts_utc timestamp, hub string, split string, level string"
+                          ).write.format("delta").save(str(scores))
+
+    def no_gold(*_):
+        raise AssertionError("--scores must not read the Gold")
+
+    monkeypatch.setattr(export_serving, "read_daily_hub_risk", no_gold)
+    db = tmp_path / "serving.db"
+    monkeypatch.setattr(sys, "argv", ["export_serving", "--scores", str(scores), "--spark-memory", "1g",
+                                      "--url", f"sqlite:///{db.as_posix()}"])
+    export_serving.main()
+    with sqlite3.connect(db) as connection:
+        tables = {row[0] for row in connection.execute("select name from sqlite_master where type = 'table'")}
+        assert tables == {"daily_hub_levels"}
+        assert connection.execute("select scored_pairs, high_pairs, high_share from daily_hub_levels").fetchone() == (1, 1, 1.0)
