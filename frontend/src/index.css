@@ -19,7 +19,37 @@
   --calm: #4cc38a;
   --focus: #6fa8ff;
   --radius: 12px;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Échelle de mouvement transitions.dev (transitions-polish) : durées, courbes, distances, flou. */
+  /* Durations */
+  --duration-stagger: 40ms;  /* per-item stagger offset */
+  --duration-micro: 80ms;  /* tooltip/path delay, shake segment, large stagger */
+  --duration-quick: 150ms;  /* modal/dropdown close, text swap, tooltip appear */
+  --duration-fast: 250ms;  /* icon swap, dropdown/modal open, tabs sliding, page slide */
+  --duration-medium: 350ms;  /* panel close, toast close */
+  --duration-slow: 400ms;  /* panel open, skeleton content reveal, input clear */
+  --duration-very-slow: 500ms;  /* emphasis moments, badge appear, text reveal, success check */
+  /* Easings */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);  /* modal/dropdown/panel open + close, page slide, resize, position change */
+  --ease-in-out: ease-in-out;  /* icon swap, text swap, text reveal, skeleton reveal */
+  --ease-out: ease-out;  /* tooltip open / close */
+  --ease-linear: linear;  /* shimmer, skeleton pulse, spinner */
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);  /* badge pop open */
+  --ease-bounce-strong: cubic-bezier(0.34, 3.85, 0.64, 1);  /* bouncy hover-out (avatar return) */
+  /* Distances */
+  --distance-micro: 4px;  /* text swap */
+  --distance-small: 6px;  /* error shake (small segment) */
+  --distance-base: 8px;  /* badge diagonal reveal, page slide, error shake (large segment) */
+  --distance-medium: 12px;  /* text reveal */
+  --distance-large: 30px;  /* check badge appear */
+  /* Scales */
+  --scale-large: 0.96;  /* modal open / close */
+  --scale-medium: 0.97;  /* dropdown open */
+  --scale-small: 0.98;  /* tooltip open */
+  --scale-tiny: 0.99;  /* dropdown close */
+  /* Blur */
+  --blur-small: 2px;  /* panel reveal, icon swap, text swap, skeleton reveal, number pop-in */
+  --blur-medium: 3px;  /* page slide, text reveal */
+  --blur-large: 8px;  /* success check open */
   --space: 16px;
 }
 
@@ -149,7 +179,7 @@ h2 {
   font: inherit;
   font-size: 1rem;
   cursor: pointer;
-  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  transition: border-color var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-quick) var(--ease-smooth-out);
 }
 
 .hub select:hover {
@@ -189,7 +219,7 @@ h2 {
   min-height: 44px;
   padding: 0 4px;
   color: var(--ink-soft);
-  transition: color 150ms var(--ease-out);
+  transition: color var(--duration-quick) var(--ease-smooth-out);
 }
 
 .views a:hover,
@@ -204,7 +234,7 @@ h2 {
   width: 168px;
   height: 2px;
   background: var(--accent);
-  transition: transform 250ms var(--ease-out);
+  transition: transform var(--duration-fast) var(--ease-smooth-out);
 }
 
 .tabs {
@@ -232,15 +262,15 @@ h2 {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 20px var(--space) var(--space) 24px;
-  animation: enter 300ms var(--ease-out) both;
+  animation: enter var(--duration-fast) var(--ease-smooth-out) both;
 }
 
 .lists > :nth-child(2) {
-  animation-delay: 60ms;
+  animation-delay: var(--duration-stagger);
 }
 
 .lists > :nth-child(3) {
-  animation-delay: 120ms;
+  animation-delay: var(--duration-micro);
 }
 
 .group::before {
@@ -319,7 +349,7 @@ h2 {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  transition: background-color var(--duration-quick) var(--ease-smooth-out), box-shadow var(--duration-quick) var(--ease-smooth-out);
 }
 
 .row:hover {
@@ -383,7 +413,7 @@ h2 {
   height: 100%;
   background: var(--level);
   transform-origin: left;
-  transition: transform 250ms var(--ease-out);
+  transition: transform var(--duration-fast) var(--ease-smooth-out);
 }
 
 .row[data-level='high'] {
@@ -445,7 +475,7 @@ h2 {
   color: var(--ink-soft);
   font: inherit;
   cursor: pointer;
-  transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  transition: color var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-quick) var(--ease-smooth-out);
 }
 
 .more::after {
@@ -493,16 +523,21 @@ h2 {
   }
 }
 
+/* Glissement de page : distance et flou de l'échelle, retour au repos à 0. */
 @keyframes enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--distance-base));
+    filter: blur(var(--blur-medium));
   }
 }
 
-@keyframes fade {
+/* Échange de texte : le panneau change de connexion, le contenu se fond avec un flou léger. */
+@keyframes swap {
   from {
     opacity: 0;
+    transform: translateY(var(--distance-micro));
+    filter: blur(var(--blur-small));
   }
 }
 
@@ -523,7 +558,7 @@ h2 {
   border-radius: 16px;
   background: var(--surface);
   color: var(--ink);
-  animation: fade 150ms var(--ease-out) both;
+  animation: swap var(--duration-quick) var(--ease-in-out) both;
 }
 
 .panel[data-level='high'] {
@@ -573,7 +608,7 @@ h2 {
 
 .arc .fill {
   stroke: currentColor;
-  transition: stroke-dasharray 250ms var(--ease-out);
+  transition: stroke-dasharray var(--duration-fast) var(--ease-smooth-out);
 }
 
 .panel .caption {
@@ -658,7 +693,7 @@ h2 {
   box-shadow: inset 0 1px 0 var(--line);
   color: var(--brand);
   font-weight: 500;
-  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  transition: border-color var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-quick) var(--ease-smooth-out);
 }
 
 .suggestion button:hover {
@@ -725,7 +760,7 @@ h2 {
   padding: 24px;
   display: grid;
   gap: 8px;
-  animation: enter 300ms var(--ease-out) both;
+  animation: enter var(--duration-fast) var(--ease-smooth-out) both;
 }
 
 .note {
@@ -848,8 +883,8 @@ h2 {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: var(--space);
-  animation: enter 300ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 40ms);
+  animation: enter var(--duration-fast) var(--ease-smooth-out) both;
+  animation-delay: calc(var(--i, 0) * var(--duration-stagger));
 }
 
 .hub-code {
@@ -939,5 +974,5 @@ h2 {
 button:active:not(:disabled),
 .more:active,
 .suggestion button:active {
-  transform: scale(0.98);
+  transform: scale(var(--scale-small));
 }
