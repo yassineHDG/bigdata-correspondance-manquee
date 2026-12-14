@@ -43,6 +43,27 @@ class ConnectionItem(BaseModel):
     out_flight: Flight | None = None
 
 
+class HubSummary(BaseModel):
+    hub: str
+    scored: int
+    high: int
+    medium: int
+    low: int
+    high_rate: float  # share of scored connections at or above the alert threshold: predicted, not observed
+    alerts: int
+    mean_route_arr_delay_min: float | None  # mean of the 30-day route delay known at decision time
+    mean_hub_dep_late_rate: float | None  # mean of the 30-day late-departure rate known at decision time
+
+
+class HubPage(BaseModel):
+    as_of: datetime
+    day: str
+    window_start: datetime | None
+    window_end: datetime | None
+    alerts_source: Literal["alerts", "scores"]
+    hubs: list[HubSummary]
+
+
 class ConnectionDetail(ConnectionItem):
     # Decision-time feature values (never labels). Null means "donnée indisponible".
     features: dict[str, float | int | str | None] = {}

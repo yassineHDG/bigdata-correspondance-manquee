@@ -95,3 +95,26 @@ export const getAlternatives = (id: string, offset: number, signal?: AbortSignal
   getJson<AlternativesPage>(`/api/v1/connections/${encodeURIComponent(id)}/alternatives`, { limit: 7, offset }, signal)
 
 export const getImportance = (signal?: AbortSignal) => getJson<Importance>('/api/v1/model/importance', {}, signal)
+
+export interface HubSummary {
+  hub: string
+  scored: number
+  high: number
+  medium: number
+  low: number
+  high_rate: number
+  alerts: number
+  mean_route_arr_delay_min: number | null
+  mean_hub_dep_late_rate: number | null
+}
+
+export interface HubPage {
+  as_of: string
+  day: string
+  window_start: string | null
+  window_end: string | null
+  alerts_source: 'alerts' | 'scores'
+  hubs: HubSummary[]
+}
+
+export const getHubs = (signal?: AbortSignal) => getJson<HubPage>('/api/v1/hubs', {}, signal)

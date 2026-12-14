@@ -87,3 +87,10 @@ class Store:
             return None
         rows = table.to_table(filter=pc.field("connection_id") == connection_id).to_pylist()
         return sorted(rows, key=lambda r: (r["crs_dep_ts_utc"], r["flight_id"]))
+
+    def columns(self, name: str, columns):
+        """Whole-table read of some columns of an optional table; None if the table is absent."""
+        table = self.table(name)
+        if table is None:
+            return None
+        return table.to_table(columns=[c for c in columns if c in table.schema.names])
