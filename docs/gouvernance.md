@@ -1,13 +1,13 @@
 # Gouvernance, RGPD et limites de la démonstration
 
-Chapitre du rapport (CDC §5, complications 7, 8 et 9). Les passages marqués **à valider** sont des propositions, pas des décisions.
+Chapitre du rapport (CDC §5, complications 7, 8 et 9). Les durées de conservation ont été tranchées par A le 14 décembre 2026.
 
 ## 1. Données réelles utilisées
 
 - **Sources** : statistiques de ponctualité du Bureau of Transportation Statistics (BTS) et observations METAR de l'Iowa Environmental Mesonet (IEM). Les deux sont publiques.
 - **Données personnelles** : aucune. Une ligne décrit un vol (date, compagnie, numéro de vol, aéroports, horaires, retards, immatriculation `Tail_Number`) ou un rapport météo. Aucun passager, aucun nom, aucun billet, aucun contact. L'immatriculation désigne un avion, pas une personne.
 - **Stockage** : lakehouse local sous `data/` (Bronze, Silver, Gold en Delta), exclu de Git. Les agrégats pour Superset sont dans une base Postgres locale.
-- **Durées de conservation (à valider)** : proposition par couche. Bronze, Silver et Gold : jusqu'à la soutenance, puis suppression du dossier `data/` des postes. Sorties Kafka : durée de rétention par défaut du broker, volumes Docker supprimés avec `docker compose down -v`. Postgres de service : même règle que Gold. Aucune durée n'est encore fixée dans le dépôt.
+- **Durées de conservation (décidées par A le 14 décembre 2026)** : Bronze, Silver et Gold jusqu'à la soutenance, puis suppression du dossier `data/` des postes. Sorties Kafka : durée de rétention par défaut du broker, volumes Docker supprimés avec `docker compose down -v`. Postgres de service : même règle que Gold.
 
 ## 2. Données synthétisées pour la démonstration
 
@@ -23,7 +23,7 @@ Réflexion, pas du code. Un système réel traiterait des données personnelles 
 - **Base légale** : exécution du contrat de transport pour informer et réacheminer le passager ; intérêt légitime de la compagnie pour la planification opérationnelle. Un profilage qui produirait un effet juridique ou similaire sur le passager exigerait une analyse spécifique.
 - **Droits** : information, accès, rectification, effacement, opposition. Le score est une aide à la décision d'un opérateur, pas une décision automatisée : un humain valide chaque proposition.
 - **Accès restreint** : rôles par fonction, journalisation des accès, chiffrement au repos et en transit, analyse d'impact (AIPD) avant mise en production.
-- **Durée** : alertes et scores conservés le temps de l'exploitation du vol, puis agrégés ou supprimés.
+- **Durée** (décidée par A le 14 décembre 2026) : alertes et scores conservés le temps de l'exploitation du vol, puis agrégés ou supprimés.
 
 ## Sécurité de base
 

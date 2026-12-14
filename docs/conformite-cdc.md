@@ -333,6 +333,6 @@ Statut : rédigé, non validé. À finaliser et à relire en fin de phase, quand
 | --- | --- | --- |
 | 7 · Simulation par rejeu | [Limites de la simulation](gouvernance.md#limites-de-la-simulation-par-rejeu), bandeau permanent dans l'application opérateur | Texte rédigé. Bandeau à vérifier dans l'interface (PR 2 de #44) |
 | 8 · Le rebooking n'est pas une prédiction | [Absence de données de sièges](gouvernance.md#absence-de-données-de-disponibilité-des-sièges) | Texte rédigé. Revue d'interface à faire : aucun bouton « Rebooker », « Proposer à l'opérateur », « disponibilité non vérifiée », « non protégés » |
-| 9 · RGPD | [Chapitre en trois parties](gouvernance.md) | Texte rédigé. Durées de conservation à valider par A. Balayage du dépôt exécuté le 14 décembre 2026 (sortie jointe à la PR #53) : aucune clé, donnée personnelle ni donnée lourde ; valeurs par défaut littérales signalées dans `docker-compose.yml`. À refaire à la clôture de phase |
+| 9 · RGPD | [Chapitre en trois parties](gouvernance.md) | Texte rédigé. Durées de conservation décidées par A le 14 décembre 2026. Balayage du dépôt exécuté le 14 décembre 2026 (sortie jointe à la PR #53) : aucune clé, donnée personnelle ni donnée lourde ; valeurs par défaut littérales signalées dans `docker-compose.yml`. À refaire à la clôture de phase |
 
 Dictionnaire de données : [catalogue Gold, scores, alertes, tables de service et API](dictionnaire-gold.md).
