@@ -136,6 +136,10 @@ def create_spark(config):
         .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
         .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
         .config("spark.jars.repositories", "https://repo.maven.apache.org/maven2")
+        .config("spark.metrics.namespace", "vols")
+        .config("spark.sql.streaming.metricsEnabled", "true")
+        .config("spark.metrics.conf.*.sink.prometheusServlet.class", "org.apache.spark.metrics.sink.PrometheusServlet")
+        .config("spark.metrics.conf.*.sink.prometheusServlet.path", "/metrics/prometheus")
     )
     spark = configure_spark_with_delta_pip(builder, extra_packages=[kafka_connector]).getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
@@ -172,7 +176,7 @@ def main():
             query_id = json.loads((checkpoint / "metadata").read_text(encoding="utf-8"))["id"]
             write_batch(batch, number, pairs, flights, model, weight, threshold, output, provenance, query_id)
 
-        writer = (departure_stream(records, settings["watermark_delay"]).writeStream
+        writer = (departure_stream(records, settings["watermark_delay"]).writeStream.queryName("vols_scoring")
                   .option("checkpointLocation", str(checkpoint)).foreachBatch(handle))
         trigger = {"availableNow": True} if args.available_now else {"processingTime": settings["trigger_interval"]}
         writer.trigger(**trigger).start().awaitTermination()
