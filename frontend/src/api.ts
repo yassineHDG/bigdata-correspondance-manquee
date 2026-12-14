@@ -49,9 +49,9 @@ async function getJson<T>(path: string, params: Record<string, string | number |
 export const getMeta = (signal?: AbortSignal) => getJson<Meta>('/api/v1/meta', {}, signal)
 
 export const getConnections = (
-  params: { level: Level; hub?: string; cursor?: string | null; limit: number },
+  params: { level: Level; hub?: string; cursor?: string | null; limit: number; asOf?: string },
   signal?: AbortSignal,
-) => getJson<Page>('/api/v1/connections', { ...params, cursor: params.cursor ?? undefined }, signal)
+) => getJson<Page>('/api/v1/connections', { level: params.level, hub: params.hub, limit: params.limit, cursor: params.cursor ?? undefined, as_of: params.asOf }, signal)
 
 export type FeatureValue = number | string | null
 
@@ -96,6 +96,17 @@ export const getAlternatives = (id: string, offset: number, signal?: AbortSignal
 
 export const getImportance = (signal?: AbortSignal) => getJson<Importance>('/api/v1/model/importance', {}, signal)
 
+export interface Validation {
+  run_id: string
+  threshold: number
+  precision: number
+  recall: number
+  period: string
+  source: string
+}
+
+export const getValidation = (signal?: AbortSignal) => getJson<Validation>('/api/v1/model/validation', {}, signal)
+
 export interface HubSummary {
   hub: string
   scored: number
@@ -117,4 +128,4 @@ export interface HubPage {
   hubs: HubSummary[]
 }
 
-export const getHubs = (signal?: AbortSignal) => getJson<HubPage>('/api/v1/hubs', {}, signal)
+export const getHubs = (signal?: AbortSignal, asOf?: string) => getJson<HubPage>('/api/v1/hubs', { as_of: asOf }, signal)

@@ -10,7 +10,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
 }
 
 // Une forme par niveau : le niveau n'est jamais porté par la couleur seule.
-function Icon({ level }: { level: Level }) {
+export function LevelIcon({ level }: { level: Level }) {
   const common = { width: 18, height: 18, viewBox: '0 0 18 18', 'aria-hidden': true, focusable: false } as const
   if (level === 'high')
     return (
@@ -36,7 +36,7 @@ function Icon({ level }: { level: Level }) {
 export function LevelBadge({ level }: { level: Level }) {
   return (
     <span className={`level level-${level}`} data-level={level}>
-      <Icon level={level} />
+      <LevelIcon level={level} />
       <span>{LEVEL_LABEL[level]}</span>
     </span>
   )

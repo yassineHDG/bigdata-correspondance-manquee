@@ -5,6 +5,7 @@ const captureDir = process.env.VOLS_CAPTURE_DIR
 
 test('vue 2 : détail, valeurs, importance globale, suggestions non vérifiées', async ({ page }, info) => {
   await page.goto('/')
+  await page.locator('.row').first().click()
   await page.getByRole('link', { name: 'Voir le détail' }).click()
   await expect(page).toHaveURL(/#\/connexion\//)
   await expect(page.getByRole('note')).toContainText('passagers fictifs')
@@ -29,6 +30,8 @@ test('vue 2 : détail, valeurs, importance globale, suggestions non vérifiées'
   await expect(page.getByText(/rebook/i)).toHaveCount(0)
   await expect(page.getByRole('button', { name: "Proposer à l'opérateur" })).toBeVisible()
 
+  // axe lit les couleurs rendues : attendre la fin des animations d'entrée (opacité intermédiaire).
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
   const result = await new AxeBuilder({ page }).analyze()
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
 
