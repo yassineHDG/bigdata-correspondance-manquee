@@ -1,0 +1,360 @@
+:root {
+  --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --bg: #f4f2ed;
+  --surface: #ffffff;
+  --ink: #1c2326;
+  --ink-soft: #444f54;
+  --line: #cfcabd;
+  --brand: #0b4f5c;
+  --on-brand: #ffffff;
+  --signal: #a3211b;
+  --amber: #7a4a00;
+  --slate: #34535e;
+  --focus: #0b4f5c;
+  --radius: 10px;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --space: 16px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  color-scheme: light;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+
+h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app {
+  display: grid;
+  gap: var(--space);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 var(--space) calc(var(--space) * 2);
+}
+
+.site {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 calc(var(--space) * -1);
+}
+
+.banner {
+  padding: 10px var(--space);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+  text-align: center;
+}
+
+.content {
+  display: grid;
+  gap: var(--space);
+}
+
+.top {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space);
+  flex-wrap: wrap;
+}
+
+.top p {
+  color: var(--ink-soft);
+}
+
+.hub {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-soft);
+}
+
+.hub select {
+  min-height: 44px;
+  min-width: 220px;
+  padding: 0 12px;
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.tabs {
+  display: flex;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space);
+  align-items: start;
+}
+
+.lists {
+  display: grid;
+  gap: var(--space);
+  min-width: 0;
+}
+
+.group {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space);
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space);
+  margin-bottom: 8px;
+}
+
+.count {
+  color: var(--ink-soft);
+}
+
+.columns,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 1fr);
+  gap: var(--space);
+  align-items: center;
+}
+
+.columns {
+  padding: 0 12px 4px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.rows {
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 0;
+  border-left: 4px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--bg);
+}
+
+.row[aria-pressed='true'] {
+  border-left-color: var(--brand);
+  background: var(--bg);
+}
+
+.cell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sub {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.score strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.level-high {
+  color: var(--signal);
+}
+
+.level-medium {
+  color: var(--amber);
+}
+
+.level-low {
+  color: var(--slate);
+}
+
+.more {
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.more:disabled {
+  cursor: progress;
+}
+
+.empty {
+  padding: 12px 0;
+  color: var(--ink-soft);
+}
+
+.skeleton {
+  display: grid;
+  gap: 8px;
+}
+
+.skeleton-row {
+  display: block;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--line);
+  animation: pulse 300ms var(--ease-out) infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+
+.panel-glass {
+  position: sticky;
+  top: 64px;
+  padding: 6px;
+  border-radius: calc(var(--radius) + 6px);
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: var(--space);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.panel .big {
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel .caption,
+.panel dt {
+  color: var(--ink-soft);
+}
+
+.panel dl {
+  display: grid;
+  gap: 8px;
+}
+
+.panel dt {
+  font-size: 0.875rem;
+}
+
+.suggestion {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.suggestion button {
+  min-height: 48px;
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel-glass {
+    position: static;
+  }
+  .columns {
+    display: none;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-row {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* Variables CSS lues dans styles.css de Glisse 0.5.0 : onglets de 44 px de haut (Fitts).
+   Libellés lisibles (AA) : le gris par défaut de Glisse est trop clair et suit le thème sombre du système ;
+   l'interface est claire seulement. Sélecteurs plus précis que ceux de Glisse. */
+.tabs .level-tabs,
+.app .panel-glass {
+  --lg-foreground: var(--ink);
+  --lg-muted: var(--ink-soft);
+}
+
+.tabs .level-tabs {
+  --lg-tab-width: 176px;
+  --lg-tab-height: 44px;
+  max-width: 100%;
+}
