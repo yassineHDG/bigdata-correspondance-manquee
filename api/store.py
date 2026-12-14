@@ -12,6 +12,16 @@ ALERTS = "connection_alerts"
 FEATURES = "connection_features"
 CONNECTIONS = "silver_connections"
 FLIGHTS = "silver_flights"
+ALTERNATIVES = "silver_alternatives"
+# Values known at decision time T, grouped as the detail view shows them. Labels (missed,
+# in_arr_delay_min) are never in this list.
+DECISION_FEATURES = [
+    "sched_layover_min", "mct_min", "layover_margin_min", "same_carrier", "in_carrier", "out_carrier",
+    "prev_leg_arrived", "prev_leg_arr_delay_min", "sched_turnaround_min",
+    "route_arr_delay_mean_30d", "hub_hour_dep_delay_rate_30d", "route_cancel_rate_30d",
+    "origin_wx_wind_kt", "origin_wx_visibility_mi", "origin_wx_thunder", "origin_wx_age_min",
+    "hub_wx_wind_kt", "hub_wx_visibility_mi", "hub_wx_thunder", "hub_wx_age_min",
+]
 FEATURE_COLUMNS = ["connection_id", "in_origin", "out_dest", "in_carrier", "out_carrier", "layover_margin_min"]
 TIME = "in_crs_dep_ts_utc"
 
@@ -31,7 +41,7 @@ class Store:
         return None
 
     def present(self) -> list[str]:
-        return [n for n in (SCORES, ALERTS, FEATURES, CONNECTIONS, FLIGHTS) if self.table(n) is not None]
+        return [n for n in (SCORES, ALERTS, FEATURES, CONNECTIONS, FLIGHTS, ALTERNATIVES) if self.table(n) is not None]
 
     def scores(self, columns, expression=None):
         table = self.table(SCORES)
@@ -60,3 +70,20 @@ class Store:
         wanted = {f for row in pairs for f in (row["in_flight_id"], row["out_flight_id"])}
         rows = {r["flight_id"]: r for r in flights.to_table(filter=pc.field("flight_id").isin(list(wanted))).to_pylist()}
         return {row["connection_id"]: (rows.get(row["in_flight_id"]), rows.get(row["out_flight_id"])) for row in pairs}
+
+    def decision_features(self, connection_id):
+        """Whitelisted decision-time features of one connection, or None if the table or row is absent."""
+        table = self.table(FEATURES)
+        if table is None:
+            return None
+        columns = [c for c in DECISION_FEATURES if c in table.schema.names]
+        rows = table.to_table(columns=columns, filter=pc.field("connection_id") == connection_id).to_pylist()
+        return rows[0] if rows else None
+
+    def alternatives_for(self, connection_id):
+        """Candidate later flights on the same route, by scheduled departure. None if the slice is absent."""
+        table = self.table(ALTERNATIVES)
+        if table is None:
+            return None
+        rows = table.to_table(filter=pc.field("connection_id") == connection_id).to_pylist()
+        return sorted(rows, key=lambda r: (r["crs_dep_ts_utc"], r["flight_id"]))
