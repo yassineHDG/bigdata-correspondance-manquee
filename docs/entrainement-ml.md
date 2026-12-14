@@ -69,6 +69,30 @@ mesure que l’entraînement et la validation : le test n’est jamais évalué
 consultation**, la seule dont les métriques de test sont publiées. Tout run
 complet supplémentaire est noté ici avec sa raison.
 
+## Scoring de la validation (octobre 2024)
+
+`python -B -m src.ml.scoring_batch --gold <run>/gold/ml_connection_features` score la
+**validation seule** (octobre 2024, hors échantillon d'entraînement) avec le modèle v1 du
+registre et le seuil gelé 0,143 de `config/thresholds.yaml`. Pas de ré-entraînement, registre
+inchangé. Le job n'a pas d'option de split : il retient les mois de validation avant toute autre
+lecture, donc le test n'est jamais lu ni scoré. Le test reste non scoré.
+
+Le résultat est écrit dans `gold/connection_scores_valid` (jamais `gold/connection_scores`, que
+lisent les alertes : aucune alerte ni message Kafka n'est produit). Colonnes : `connection_id`,
+`hub`, `in_crs_dep_ts_utc`, `raw_score`, `score`, `decision` (1 = score ≥ seuil), `level`,
+`split`, `model_version`, `run_id`, `threshold`. Le label `missed` n'y est pas copié. Le job
+affiche en JSON la version Delta de la Gold lue, les comptes par niveau avec le taux observé
+de ratées sur les paires étiquetées, la précision et le rappel au seuil, et la durée.
+
+Niveaux (`config/levels.yaml`, validés sur la validation d'octobre 2024) : élevé si
+score ≥ 0,143 (le seuil gelé, vérifié au chargement), moyen de 0,07 inclus à 0,143 exclu,
+faible en dessous. La borne 0,07 est une convention : aucune cassure n'existe autour de 0,07.
+
+`python -m src.analytics.export_serving --gold ... --scores <run>/gold/connection_scores_valid`
+ajoute à `daily_hub_risk` les colonnes `scored_pairs`, `high_pairs`, `medium_pairs`,
+`low_pairs` et `high_share`. Elles sont vides pour les jours non scorés (train et test).
+Sans `--scores`, l'export est inchangé.
+
 ## Suivi MLflow
 
 Chaque run enregistre les paramètres GBT, le périmètre
