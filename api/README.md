@@ -3,7 +3,7 @@
 Lecture seule sur les tables Gold d'un run. Elle ne charge ni le modèle ni Spark et ne re-score rien (CDC §10.1).
 
 ```sh
-pip install -r requirements-api.txt
+pip install -r requirements-api.txt   # tests: requirements-api-dev.txt
 VOLS_API_DATA_DIR=<dossier> python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 

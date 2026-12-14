@@ -4,6 +4,7 @@ COPY requirements-api.txt .
 RUN pip install --no-cache-dir -r requirements-api.txt
 COPY api ./api
 COPY config/model_importance_v1.json ./config/model_importance_v1.json
+COPY config/thresholds.yaml ./config/thresholds.yaml
 RUN useradd --system --uid 10001 vols
 USER vols
 # The data folder is mounted read-only at /data; nothing is baked into the image.

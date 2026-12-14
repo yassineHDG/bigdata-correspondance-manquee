@@ -224,7 +224,7 @@ services:
       - ${VOLS_API_DATA_DIR:-./data/api}:/data:ro
     read_only: true
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/openapi.json').read()"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/openapi.json').read()"]
       interval: 10s
       timeout: 5s
       retries: 10
