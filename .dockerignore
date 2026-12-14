@@ -3,3 +3,13 @@
 !src/orchestration
 !src/orchestration/Dockerfile
 !requirements-*.txt
+!api
+!config/model_importance_v1.json
+!config/thresholds.yaml
+!frontend
+!docker/web/nginx.conf
+**/__pycache__
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
