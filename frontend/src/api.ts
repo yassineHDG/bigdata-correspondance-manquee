@@ -52,3 +52,46 @@ export const getConnections = (
   params: { level: Level; hub?: string; cursor?: string | null; limit: number },
   signal?: AbortSignal,
 ) => getJson<Page>('/api/v1/connections', { ...params, cursor: params.cursor ?? undefined }, signal)
+
+export type FeatureValue = number | string | null
+
+export interface ConnectionDetail extends Connection {
+  in_origin: string | null
+  out_dest: string | null
+  in_carrier: string | null
+  out_carrier: string | null
+  features: Record<string, FeatureValue>
+}
+
+export interface Alternative {
+  flight_id: string
+  airline: string | null
+  number: string | null
+  origin: string | null
+  dest: string | null
+  scheduled_departure: string | null
+  scheduled_arrival: string | null
+}
+
+export interface AlternativesPage {
+  connection_id: string
+  availability_verified: false
+  source_available: boolean
+  total: number
+  items: Alternative[]
+  next_offset: number | null
+}
+
+export interface Importance {
+  label: string
+  source: string
+  families: { key: string; label: string; share: number }[]
+}
+
+export const getDetail = (id: string, signal?: AbortSignal) =>
+  getJson<ConnectionDetail>(`/api/v1/connections/${encodeURIComponent(id)}`, {}, signal)
+
+export const getAlternatives = (id: string, offset: number, signal?: AbortSignal) =>
+  getJson<AlternativesPage>(`/api/v1/connections/${encodeURIComponent(id)}/alternatives`, { limit: 7, offset }, signal)
+
+export const getImportance = (signal?: AbortSignal) => getJson<Importance>('/api/v1/model/importance', {}, signal)
