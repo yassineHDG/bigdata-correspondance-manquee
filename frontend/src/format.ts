@@ -14,3 +14,14 @@ export const flightRoute = (flight: Flight | null) =>
 
 export const utcTime = (iso: string | null) =>
   iso ? `${new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })}${NBSP}UTC` : 'donnée indisponible'
+
+export const UNAVAILABLE = 'donnée indisponible'
+
+export const value = (v: number | string | null | undefined, unit = '') =>
+  v === null || v === undefined ? UNAVAILABLE : `${typeof v === 'number' ? v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : v}${unit ? `${NBSP}${unit}` : ''}`
+
+export const ratio = (v: number | string | null | undefined) =>
+  typeof v === 'number' ? `${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })}${NBSP}%` : UNAVAILABLE
+
+export const yesNo = (v: number | string | null | undefined, yes: string, no: string) =>
+  v === null || v === undefined ? UNAVAILABLE : Number(v) === 1 ? yes : no

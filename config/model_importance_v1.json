@@ -1,0 +1,13 @@
+{
+  "run_id": "2030ee9f0c6c4d3d947d617a0e256c92",
+  "model_version": 1,
+  "label": "importance globale du modèle",
+  "source": "featureImportances du modèle v1 (29 valeurs), regroupées par famille, communiquées par A et B. Export ponctuel hors API, non recalculé dans ce dépôt. Les importances n'expliquent pas une prédiction individuelle.",
+  "families": [
+    {"key": "rotation", "label": "Rotation de l'avion", "share": 0.405},
+    {"key": "margin", "label": "Marge de correspondance", "share": 0.161},
+    {"key": "weather", "label": "Météo", "share": 0.146},
+    {"key": "route_history", "label": "Historique de la route", "share": 0.073},
+    {"key": "other", "label": "Autres", "share": 0.215}
+  ]
+}

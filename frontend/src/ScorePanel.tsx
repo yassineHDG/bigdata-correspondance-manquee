@@ -8,10 +8,11 @@ interface Props {
   proposed: boolean
   onPropose: (id: string) => void
   onWithdraw: (id: string) => void
+  detailLink?: boolean
 }
 
 // Glass est réservé à ce panneau et à la barre d'onglets. Le texte repose sur une couche pleine.
-export function ScorePanel({ connection, proposed, onPropose, onWithdraw }: Props) {
+export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detailLink = true }: Props) {
   return (
     <Glass className="panel-glass">
       <aside className="panel" aria-label="Correspondance sélectionnée">
@@ -39,6 +40,11 @@ export function ScorePanel({ connection, proposed, onPropose, onWithdraw }: Prop
               <dt>Marge estimée</dt>
               <dd>{minutes(connection.layover_margin_min)} au-delà du temps minimal de correspondance</dd>
             </dl>
+            {detailLink && (
+              <a className="detail-link" href={`#/connexion/${encodeURIComponent(connection.connection_id)}`}>
+                Voir le détail
+              </a>
+            )}
             <div className="suggestion">
               <p>Le score est calculé. La suggestion reste à valider par un opérateur : aucune réservation n'est faite.</p>
               {proposed ? (
