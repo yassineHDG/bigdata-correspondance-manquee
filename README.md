@@ -244,6 +244,24 @@ Arrêt du profil en conservant la base, les logs et les données locales.
 docker compose --profile airflow stop airflow-dag-processor airflow-scheduler airflow-api-server airflow-db
 ```
 
+## Application opérateur
+
+Application React en lecture seule (liste des correspondances en danger, détail, aéroports) servie par une API FastAPI qui lit des tables Gold ou l'extrait de rejeu. Elle ne charge ni le modèle ni Spark, ne re-score rien et n'écrit rien. Elle recommande, l'opérateur décide : aucune réservation n'est faite.
+
+Sans Docker, pour développer : voir [api/README.md](api/README.md) et [frontend/README.md](frontend/README.md).
+
+Avec Docker (profil `app`, publié uniquement sur 127.0.0.1) :
+
+```sh
+VOLS_API_DATA_DIR=<dossier des tables> docker compose --profile app up -d --build --wait
+```
+
+L'application répond sur <http://127.0.0.1:8081> (`APP_HOST_PORT`), l'API sur `http://127.0.0.1:8000` (`API_HOST_PORT`). `VOLS_API_DATA_DIR` désigne un dossier contenant `connection_scores` et, facultativement, `connection_features`, `connection_alerts`, `silver_connections`, `silver_flights`, `silver_alternatives`, en Delta ou Parquet. Il est monté en lecture seule. Aucune donnée n'est copiée dans l'image ni dans Git. Le serveur web ne laisse passer que GET et HEAD vers l'API.
+
+Pour arrêter : `docker compose --profile app down`.
+
+Les chiffres d'importance globale du modèle viennent de `config/model_importance_v1.json`, export ponctuel communiqué par A et B, non recalculé ici.
+
 ## Équipe et GitHub
 
 - A, Codex — infrastructure locale, ingestion, lakehouse et qualité des données.
