@@ -43,6 +43,8 @@ function useRoute(): Route {
 }
 
 // Contexte du modèle, lu dans l'API : seuil et niveaux. Précision et rappel de validation ne sont pas exposés par l'API.
+const pct2 = (v: number) => `${(v * 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0%`
+
 function ModelFooter({ meta }: { meta: Meta | null }) {
   const [validation, setValidation] = useState<Validation | null>(null)
   useEffect(() => {
@@ -61,7 +63,7 @@ function ModelFooter({ meta }: { meta: Meta | null }) {
       </p>
       {validation && (
         <p>
-          Sur la {validation.period}, au seuil {n(validation.threshold)} : précision {ratio(validation.precision)}, rappel {ratio(validation.recall)}. Ces mesures viennent de la validation, pas du test. {validation.source}
+          Sur la {validation.period}, au seuil {n(validation.threshold)} : précision {pct2(validation.precision)}, rappel {pct2(validation.recall)}. Ces mesures viennent de la validation, pas du test. {validation.source}
         </p>
       )}
       <p>{decisionWindow(meta.decision_time_min, meta.decision_time_max)}. Exécution {meta.run_id.slice(0, 8)}.</p>
