@@ -10,6 +10,8 @@ from deltalake import DeltaTable
 SCORES = "connection_scores"
 ALERTS = "connection_alerts"
 FEATURES = "connection_features"
+CONNECTIONS = "silver_connections"
+FLIGHTS = "silver_flights"
 FEATURE_COLUMNS = ["connection_id", "in_origin", "out_dest", "in_carrier", "out_carrier", "layover_margin_min"]
 TIME = "in_crs_dep_ts_utc"
 
@@ -29,7 +31,7 @@ class Store:
         return None
 
     def present(self) -> list[str]:
-        return [n for n in (SCORES, ALERTS, FEATURES) if self.table(n) is not None]
+        return [n for n in (SCORES, ALERTS, FEATURES, CONNECTIONS, FLIGHTS) if self.table(n) is not None]
 
     def scores(self, columns, expression=None):
         table = self.table(SCORES)
@@ -47,3 +49,14 @@ class Store:
         if table is None:
             return None
         return table.to_table(columns=FEATURE_COLUMNS, filter=pc.field("connection_id").isin(connection_ids))
+
+    def flights_for(self, connection_ids):
+        """{connection_id: (incoming, outgoing)} flight rows from the Silver slice, or None if absent."""
+        links, flights = self.table(CONNECTIONS), self.table(FLIGHTS)
+        if links is None or flights is None:
+            return None
+        pairs = links.to_table(columns=["connection_id", "in_flight_id", "out_flight_id"],
+                               filter=pc.field("connection_id").isin(connection_ids)).to_pylist()
+        wanted = {f for row in pairs for f in (row["in_flight_id"], row["out_flight_id"])}
+        rows = {r["flight_id"]: r for r in flights.to_table(filter=pc.field("flight_id").isin(list(wanted))).to_pylist()}
+        return {row["connection_id"]: (rows.get(row["in_flight_id"]), rows.get(row["out_flight_id"])) for row in pairs}

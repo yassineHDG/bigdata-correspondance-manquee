@@ -10,6 +10,7 @@ VOLS_API_DATA_DIR=<dossier> python -m uvicorn api.main:app --host 127.0.0.1 --po
 `VOLS_API_DATA_DIR` (défaut `data/api`) contient, au format Delta ou Parquet :
 `connection_scores` (obligatoire), `connection_features` (facultatif, `connection_id` + colonnes du contrat Gold) et `connection_alerts` (facultatif, signalé par `/meta`).
 Sans `connection_features`, l'origine, la destination, les compagnies et la marge valent `null` (« donnée indisponible »).
+`silver_connections` et `silver_flights` (facultatifs) ajoutent les vols entrant et sortant (compagnie, numéro, aéroports, horaires prévus) ; absents, `in_flight` et `out_flight` valent `null`.
 
 | Endpoint | Rôle |
 | --- | --- |

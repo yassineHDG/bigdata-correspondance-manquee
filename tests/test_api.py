@@ -1,4 +1,5 @@
 """Read-only API tests. Tables are built here from fixed rows (test data, never shown in a demo)."""
+import os
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -128,6 +129,30 @@ def test_features_joined_and_missing_ones_are_null(client):
     assert by_id["c07"]["in_origin"] is None and by_id["c07"]["layover_margin_min"] is None
 
 
+def test_flights_come_from_the_silver_slice(data_dir, client):
+    ids_ = [r[0] for r in ROWS]
+    pq.write_table(pa.table({"connection_id": ids_, "in_flight_id": [f"in-{i}" for i in ids_],
+                             "out_flight_id": [f"out-{i}" for i in ids_]}),
+                   _folder(data_dir, "silver_connections") / "p.parquet")
+    flights = [(f"{d}-{i}", "DL" if d == "in" else "AA", "10" + str(n), "JFK", "ATL")
+               for n, i in enumerate(ids_) for d in ("in", "out") if not (d == "out" and i == "c02")]
+    pq.write_table(pa.table({
+        "flight_id": [f[0] for f in flights], "reporting_airline": [f[1] for f in flights],
+        "flight_number": [f[2] for f in flights], "origin": [f[3] for f in flights], "dest": [f[4] for f in flights],
+        "crs_dep_ts_utc": pa.array([T0] * len(flights), pa.timestamp("ns")),
+        "crs_arr_ts_utc": pa.array([T0 + timedelta(hours=2)] * len(flights), pa.timestamp("ns")),
+    }), _folder(data_dir, "silver_flights") / "p.parquet")
+    by_id = {i["connection_id"]: i for i in client.get("/api/v1/connections").json()["items"]}
+    assert by_id["c01"]["in_flight"]["airline"] == "DL" and by_id["c01"]["out_flight"]["number"] == "100"
+    assert by_id["c01"]["in_flight"]["scheduled_departure"] == "2024-07-01T12:00:00Z"
+    assert by_id["c02"]["out_flight"] is None  # flight missing from the slice stays null
+
+
+def _folder(root, name):
+    (root / name).mkdir(exist_ok=True)
+    return root / name
+
+
 def test_no_label_or_raw_score_is_served(client):
     body = client.get("/api/v1/connections").json()["items"][0]
     assert not {"missed", "in_arr_delay_min", "raw_score"} & set(body)
@@ -191,10 +216,10 @@ def test_real_sample_features_are_joined(tmp_path):
     assert body["total"] == 20 and all(i["in_origin"] and i["in_carrier"] for i in body["items"])
 
 
-EXTRACT = Path(__file__).resolve().parents[1] / "data" / "api"
+EXTRACT = Path(os.environ.get("VOLS_API_EXTRACT_DIR", "/nonexistent"))
 
 
-@pytest.mark.skipif(not (EXTRACT / "connection_scores").is_dir(), reason="replay extract not mounted in data/api")
+@pytest.mark.skipif(not (EXTRACT / "connection_scores").is_dir(), reason="set VOLS_API_EXTRACT_DIR to the replay extract (kept outside Git)")
 def test_real_replay_extract():
     """Frozen replay extract of 2024-07-01 (kept outside Git): 5 546 scores, 1 041 alerts."""
     client = TestClient(create_app(EXTRACT))

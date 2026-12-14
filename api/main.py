@@ -10,12 +10,21 @@ import pyarrow.compute as pc
 from fastapi import FastAPI, HTTPException, Query
 
 from api.levels import HIGH_MIN, MEDIUM_MIN, level_of, score_range
-from api.schemas import ConnectionItem, ConnectionPage, Meta
+from api.schemas import ConnectionItem, ConnectionPage, Flight, Meta
 from api.store import SCORES, TIME, Store
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_LIMIT = 200
 Level = Literal["high", "medium", "low"]
+
+
+def as_flight(row) -> Flight | None:
+    if row is None:
+        return None
+    utc = lambda value: value.replace(tzinfo=timezone.utc) if value is not None and value.tzinfo is None else value
+    return Flight(airline=row.get("reporting_airline"), number=row.get("flight_number"), origin=row.get("origin"),
+                  dest=row.get("dest"), scheduled_departure=utc(row.get("crs_dep_ts_utc")),
+                  scheduled_arrival=utc(row.get("crs_arr_ts_utc")))
 
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
@@ -78,6 +87,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         features = store.features_for(page["connection_id"].tolist()) if len(page) else None
         if features is not None:
             details = {row["connection_id"]: row for row in features.to_pylist()}
+        flights = store.flights_for(page["connection_id"].tolist()) if len(page) else None
         items = []
         for row in page.itertuples():
             extra = details.get(row.connection_id, {})
@@ -87,6 +97,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 in_origin=extra.get("in_origin"), out_dest=extra.get("out_dest"),
                 in_carrier=extra.get("in_carrier"), out_carrier=extra.get("out_carrier"),
                 layover_margin_min=extra.get("layover_margin_min"),
+                **(dict(zip(("in_flight", "out_flight"), map(as_flight, flights[row.connection_id])))
+                   if flights and row.connection_id in flights else {}),
             ))
         nxt = None
         if more and items:

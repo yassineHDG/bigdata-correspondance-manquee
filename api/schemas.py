@@ -17,6 +17,15 @@ class Meta(BaseModel):
     consistent: bool  # every score row carries the configured run and threshold
 
 
+class Flight(BaseModel):
+    airline: str | None = None
+    number: str | None = None
+    origin: str | None = None
+    dest: str | None = None
+    scheduled_departure: datetime | None = None
+    scheduled_arrival: datetime | None = None
+
+
 class ConnectionItem(BaseModel):
     connection_id: str
     hub: str
@@ -30,6 +39,8 @@ class ConnectionItem(BaseModel):
     in_carrier: str | None = None
     out_carrier: str | None = None
     layover_margin_min: float | None = None
+    in_flight: Flight | None = None
+    out_flight: Flight | None = None
 
 
 class ConnectionPage(BaseModel):
