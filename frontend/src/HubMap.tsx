@@ -44,6 +44,18 @@ export function HubMap({ hub }: { hub: string }) {
           )
         })}
       </svg>
+      <figcaption className="legend">
+        <span className="legend-size" aria-hidden="true">
+          <i style={{ width: 10, height: 10 }} />
+          <i style={{ width: 18, height: 18 }} />
+          <i style={{ width: 28, height: 28 }} />
+        </span>
+        <span>La taille du point suit le nombre de correspondances évaluées à l'aéroport.</span>
+        <span className="legend-pick">
+          <i aria-hidden="true" />
+          Aéroport sélectionné
+        </span>
+      </figcaption>
     </figure>
   )
 }

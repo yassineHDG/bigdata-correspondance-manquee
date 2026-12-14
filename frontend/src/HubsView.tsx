@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { getHubs, type HubPage, type HubSummary } from './api'
-import { ratio, utcTime, value } from './format'
+import { decisionWindow, ratio, value } from './format'
 import { LEVELS, LevelBadge } from './levels'
 
 const PAGE = 7
@@ -75,9 +75,7 @@ export function HubsView() {
           <h1>Aéroports</h1>
           <p>
             Triés par part estimée de correspondances en risque élevé.
-            {page?.window_start && page.window_end
-              ? ` Décisions de ${utcTime(page.window_start)} à ${utcTime(page.window_end)}, le ${page.day}.`
-              : ''}
+            {page?.window_start && page.window_end ? ` ${decisionWindow(page.window_start, page.window_end)}.` : ''}
           </p>
         </div>
       </div>
@@ -88,7 +86,8 @@ export function HubsView() {
         <>
           <p className="note">
             Part et niveaux sont des estimations du modèle, pas des retards constatés. Retards et départs en retard sur 30 jours : valeurs connues à l'instant de décision, moyennées sur les correspondances évaluées. Une petite taille d'échantillon rend la part peu fiable.
-            {page.alerts_source === 'scores' ? ' Alertes : comptées depuis les scores (table des alertes absente).' : ''}
+            {page.alerts_source === 'scores' ? ' Alertes : comptées depuis les scores (table des alertes absente).' : ' Alertes : lues dans la table des alertes du rejeu.'}
+            {' '}Une alerte est émise pour chaque correspondance dont la probabilité estimée atteint le seuil : le nombre d'alertes égale donc celui du risque élevé.
           </p>
           <ul className="hubs">
             {page.hubs.slice(0, shown).map((hub, index) => (

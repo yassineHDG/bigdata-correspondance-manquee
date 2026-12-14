@@ -11,7 +11,8 @@ import { ViewNav } from './ViewNav'
 import { RouteSheet } from './RouteSheet'
 import { useCounts } from './useCounts'
 import { useGroup } from './useGroup'
-import { utcTime } from './format'
+import { cityOf } from './usMap'
+import { decisionWindow } from './format'
 
 type Filter = 'all' | Level
 
@@ -38,6 +39,22 @@ function useRoute(): Route {
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
   return route
+}
+
+// Contexte du modèle, lu dans l'API : seuil et niveaux. Précision et rappel de validation ne sont pas exposés par l'API.
+function ModelFooter({ meta }: { meta: Meta | null }) {
+  if (!meta || typeof meta.threshold !== 'number') return null
+  const n = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 3 })
+  return (
+    <footer className="model-foot">
+      <h2>À propos du modèle</h2>
+      <p>
+        Les probabilités sont estimées par le modèle, pas constatées. Seuil d'alerte : {n(meta.threshold)}. Risque élevé : à partir de {n(meta.threshold)}. Risque moyen : de {n(meta.medium_min)} à moins de{' '}
+        {n(meta.threshold)}. Risque faible : moins de {n(meta.medium_min)}.
+      </p>
+      <p>{decisionWindow(meta.decision_time_min, meta.decision_time_max)}. Exécution {meta.run_id.slice(0, 8)}.</p>
+    </footer>
+  )
 }
 
 export default function App() {
@@ -79,7 +96,6 @@ export default function App() {
   ]
   const visible = LEVELS.filter((level) => filter === 'all' || filter === level)
 
-  const asOf = [high, medium, low].find((g) => g.asOf)?.asOf ?? null
 
   const propose = (id: string) => setProposed((s) => new Set(s).add(id))
   const withdraw = (id: string) =>
@@ -105,7 +121,7 @@ export default function App() {
                   <option value="">Tous les aéroports</option>
                   {(meta?.hubs ?? []).map((code) => (
                     <option key={code} value={code}>
-                      {code}
+                      {cityOf(code) ? `${code} — ${cityOf(code)}` : code}
                     </option>
                   ))}
                 </select>
@@ -122,6 +138,7 @@ export default function App() {
       <div className="app" data-glisse-backdrop>
         {nav}
         <DetailView id={detailId} proposed={proposed.has(detailId)} onPropose={propose} onWithdraw={withdraw} />
+        <ModelFooter meta={meta} />
       </div>
     )
 
@@ -132,11 +149,11 @@ export default function App() {
         <HubsView />
       ) : (
       <main className="content">
-      <section className="hero">
+      <section className="page-hero">
         <h1>Correspondances en danger</h1>
         <p>
           Triées par probabilité estimée de correspondance manquée.
-          {asOf ? ` Horloge du rejeu : ${utcTime(asOf)}.` : ''}
+          {meta ? ` ${decisionWindow(meta.decision_time_min, meta.decision_time_max)}.` : ''}
         </p>
       </section>
       <HubMap hub={hub} />
@@ -152,6 +169,7 @@ export default function App() {
       </div>
       </main>
       )}
+      <ModelFooter meta={meta} />
       <RouteSheet
         connection={selected}
         proposed={selected ? proposed.has(selected.connection_id) : false}

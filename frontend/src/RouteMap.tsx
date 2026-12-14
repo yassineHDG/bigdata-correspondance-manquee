@@ -32,17 +32,28 @@ export function RouteMap({ connection }: { connection: Connection }) {
                 </g>
               )
             })}
-            {(points as Point[]).map((p, i) => (
-              <g key={i} className={i === 1 ? 'map-stop map-hub' : 'map-stop'} style={{ animationDelay: `${i * 320 + 200}ms` }}>
-                <circle cx={p[0]} cy={p[1]} r={i === 1 ? 11 : 8} />
-                <text className="map-code" x={p[0]} y={p[1] - 22} textAnchor="middle">
-                  {codes[i]}
-                </text>
-                <text className="map-city" x={p[0]} y={p[1] + 30} textAnchor="middle">
-                  {i === 1 ? `${roles[i]} · ${cityOf(codes[i])}` : cityOf(codes[i])}
-                </text>
-              </g>
-            ))}
+            {(points as Point[]).map((p, i) => {
+              // Les étiquettes vont de côté, vers l'extérieur du trajet, pour ne jamais se chevaucher.
+              const [first, last] = [points[0] as Point, points[2] as Point]
+              // Départ et arrivée vont du côté opposé à l'autre extrémité ; l'escale va du côté opposé au départ.
+              const left = i === 0 ? first[0] <= last[0] : i === 2 ? last[0] < first[0] : p[0] > first[0]
+              const x = p[0] + (left ? -22 : 22)
+              const anchor = left ? 'end' : 'start'
+              return (
+                <g key={i} className={i === 1 ? 'map-stop map-hub' : 'map-stop'} style={{ animationDelay: `${i * 320 + 200}ms` }}>
+                  <circle cx={p[0]} cy={p[1]} r={i === 1 ? 12 : 9} />
+                  <text className="map-role" x={x} y={p[1] - 26} textAnchor={anchor}>
+                    {roles[i]}
+                  </text>
+                  <text className="map-code" x={x} y={p[1] + 8} textAnchor={anchor}>
+                    {codes[i]}
+                  </text>
+                  <text className="map-city" x={x} y={p[1] + 34} textAnchor={anchor}>
+                    {cityOf(codes[i])}
+                  </text>
+                </g>
+              )
+            })}
           </>
         )}
       </svg>

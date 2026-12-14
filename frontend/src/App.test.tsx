@@ -115,7 +115,7 @@ describe('vue « Correspondances en danger »', () => {
   it('filtre par aéroport avec le paramètre hub', async () => {
     mockApi()
     render(<App />)
-    await screen.findByRole('option', { name: 'ORD' })
+    await screen.findByRole('option', { name: /ORD/ })
     await userEvent.selectOptions(screen.getByLabelText('Aéroport'), 'ORD')
     await waitFor(() => expect(calls.some((c) => c.includes('hub=ORD') && c.includes('level=medium'))).toBe(true))
   })

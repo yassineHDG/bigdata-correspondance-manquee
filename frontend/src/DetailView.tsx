@@ -3,7 +3,7 @@ import {
   getAlternatives, getDetail, getImportance,
   type Alternative, type ConnectionDetail, type FeatureValue, type Importance,
 } from './api'
-import { flightName, flightRoute, minutes, percent, ratio, utcTime, value, yesNo } from './format'
+import { duration, flightName, flightRoute, gap, minutes, percent, ratio, utcTime, value, yesNo } from './format'
 import { ScorePanel } from './ScorePanel'
 
 type Load<T> = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: T }
@@ -40,7 +40,7 @@ export function factorGroups(d: ConnectionDetail): { title: string; rows: string
       rows: [
         ['Vol précédent arrivé avant la décision', yesNo(f.prev_leg_arrived, 'oui', 'non connu')],
         ['Retard réel du vol précédent', value(f.prev_leg_arr_delay_min, 'min')],
-        ['Temps prévu au sol', value(f.sched_turnaround_min, 'min')],
+        ['Temps prévu au sol entre les deux vols de l\u2019avion', duration(typeof f.sched_turnaround_min === 'number' ? f.sched_turnaround_min : null)],
       ],
     },
     {
@@ -114,7 +114,7 @@ function ImportanceBlock({ state }: { state: Load<Importance> }) {
   )
 }
 
-function Suggestions({ id, carriersDiffer }: { id: string; carriersDiffer: boolean | null }) {
+function Suggestions({ id, carriersDiffer, inArrival, outArrival }: { id: string; carriersDiffer: boolean | null; inArrival: string | null; outArrival: string | null }) {
   const [items, setItems] = useState<Alternative[]>([])
   const [total, setTotal] = useState(0)
   const [next, setNext] = useState<number | null>(null)
@@ -150,7 +150,7 @@ function Suggestions({ id, carriersDiffer }: { id: string; carriersDiffer: boole
   return (
     <section aria-labelledby="suggestions" className="block suggestions">
       <h2 id="suggestions">Suggestions à valider par un opérateur</h2>
-      <p className="note">Vols postérieurs du même jour sur la même route, triés par heure de départ. Disponibilité non vérifiée : les sources ne contiennent aucune donnée de places.</p>
+      <p className="note">Vols postérieurs du même jour sur la même route, triés par heure de départ. Les écarts comparent des horaires prévus, ce ne sont pas des retards constatés. Disponibilité non vérifiée : les sources ne contiennent aucune donnée de places.</p>
       {carriersDiffer !== null && (
         <p className="note" data-testid="ticket-note">
           {carriersDiffer
@@ -171,6 +171,8 @@ function Suggestions({ id, carriersDiffer }: { id: string; carriersDiffer: boole
                 <strong>{flightName(alt)}</strong>
                 <span>{flightRoute(alt)}</span>
                 <span>départ {utcTime(alt.scheduled_departure)}, arrivée {utcTime(alt.scheduled_arrival)}</span>
+                <span className="gap">Arrivée prévue : {gap(outArrival, alt.scheduled_arrival)} que le vol d'origine</span>
+                <span className="gap">Départ prévu : {gap(inArrival, alt.scheduled_departure, 'après', 'avant')} l'arrivée du vol entrant</span>
                 <em>disponibilité non vérifiée</em>
               </li>
             ))}
@@ -227,7 +229,12 @@ export function DetailView({ id, proposed, onPropose, onWithdraw }: Props) {
             </section>
             <Factors detail={connection} />
             <ImportanceBlock state={importance} />
-            <Suggestions id={id} carriersDiffer={carriersDiffer} />
+            <Suggestions
+              id={id}
+              carriersDiffer={carriersDiffer}
+              inArrival={connection.in_flight?.scheduled_arrival ?? null}
+              outArrival={connection.out_flight?.scheduled_arrival ?? null}
+            />
           </div>
           <ScorePanel connection={connection} proposed={proposed} onPropose={onPropose} onWithdraw={onWithdraw} detailLink={false} />
         </div>

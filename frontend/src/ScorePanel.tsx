@@ -37,7 +37,15 @@ export function ScorePanel({ connection, proposed, onPropose, onWithdraw, detail
               <p>Le score est calculé. La suggestion reste à valider par un opérateur : aucune réservation n'est faite.</p>
               {proposed ? (
                 <>
-                  <p role="status">Proposée à l'opérateur, pour cette session seulement.</p>
+                  <p className="proposed" role="status">
+                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                      <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span>
+                      <strong>Proposée à l'opérateur</strong>
+                      <span className="sub">En attente de validation. Visible pendant cette session seulement, rien n'est enregistré ni réservé.</span>
+                    </span>
+                  </p>
                   <Button type="button" onClick={() => onWithdraw(connection.connection_id)}>
                     Retirer la proposition
                   </Button>
