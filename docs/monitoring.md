@@ -32,6 +32,18 @@ Sans job actif, le panneau « Job Spark joignable » affiche 0, ce qui est norma
 
 Le job de scoring tourne dans un conteneur rattaché au réseau Compose (`<projet>_default`) et `SPARK_METRICS_TARGET=<service ou nom du conteneur>:4040`. Prouvé avec un job Spark Structured Streaming réel utilisant `create_spark` (source `rate`, sortie console, requête `vols_scoring`) : avec `SPARK_METRICS_TARGET=vols-net-spark:4040`, la seule cible Spark active de l'API Prometheus était `http://vols-net-spark:4040/metrics/prometheus`, en `up`, avec les séries `inputRate_total_Value` et `processingRate_total_Value`.
 
+Mise en place validée sur la Gold complète (essai de Youssef) :
+
+- le job de scoring est un conteneur de l'image `vols-airflow` nommé `vols-scoring`, sur le réseau Compose ; `SPARK_METRICS_TARGET=vols-scoring:4040` ;
+- Kafka est joint par son adresse interne `kafka:29092` (`--bootstrap-server kafka:29092`), pas par `127.0.0.1:9092` ;
+- le dossier du run est monté sur `/run` par une surcharge Compose locale, non versionnée : `--data-dir /run`.
+
+**Piège connu : l'entrypoint de l'image est obligatoire sous l'uid 1000.** Lancer le conteneur avec `--entrypoint python` fait planter Spark : l'uid 1000 n'a alors pas d'entrée `passwd` (erreur ivy / `KerberosAuthException`). Garder l'entrypoint de l'image et passer la commande en `bash -c` :
+
+```sh
+bash -c 'exec python -B -m src.ml.scoring_streaming --data-dir /run --bootstrap-server kafka:29092'
+```
+
 ### Autres topologies
 
 - **Job qui publie son port 4040 sur l'hôte Docker Desktop** : cible par défaut `host.docker.internal:4040`, en `up` avec un conteneur Spark qui publie `-p 4040:4040` (essai sur le poste de C, Windows). Ce n'est pas un job lancé directement sur l'hôte : Spark Structured Streaming ne démarre pas sous Windows sans `winutils`.
@@ -69,26 +81,26 @@ Terminal 1 : le rejeu (se termine à la fin de la fenêtre).
 python -B -m src.ingestion.kafka_replay_producer --data-dir "$RUN" --bootstrap-server 127.0.0.1:9092 --start 2024-07-01T12:00:00Z --end 2024-07-01T12:05:00Z --speed 60 --spark-memory 2g
 ```
 
-Terminal 2 : le scoring, au premier plan (ne rend pas la main ; l'arrêter à la fin du rejeu).
+Terminal 2 : le scoring, au premier plan (ne rend pas la main ; l'arrêter à la fin du rejeu). Il tourne dans le conteneur `vols-scoring` décrit plus haut (Kafka en `kafka:29092`, run monté sur `/run`, entrypoint de l'image conservé) :
 
 ```sh
-python -B -m src.ml.scoring_streaming --data-dir "$RUN" --bootstrap-server 127.0.0.1:9092
+bash -c 'exec python -B -m src.ml.scoring_streaming --data-dir /run --bootstrap-server kafka:29092'
 ```
 
-Terminal 3 : les alertes, lancées sans attendre l'arrêt du scoring, dès que la table `$RUN/gold/connection_scores` existe (premier micro-lot écrit).
+Terminal 3 : les alertes, lancées sans attendre l'arrêt du scoring, une fois la table `$RUN/gold/connection_scores` écrite. Avec `--available-now`, la commande publie les scores déjà présents puis s'arrête seule ; la lancer après que le scoring a écrit les scores du rejeu.
 
 ```sh
-python -B -m src.alerting.publish_alerts --data-dir "$RUN" --bootstrap-server 127.0.0.1:9092
+python -B -m src.alerting.publish_alerts --data-dir "$RUN" --bootstrap-server 127.0.0.1:9092 --available-now
 ```
 
-Avec `--available-now`, le scoring et les alertes traitent l'existant et s'arrêtent, mais Prometheus ne verra alors le job que quelques secondes. Régler `SPARK_METRICS_TARGET` avant de démarrer `prometheus` (voir plus haut), et lancer le scoring dans un conteneur du réseau Compose pour que la cible Spark soit `up`.
+Avec `--available-now`, le scoring traiterait aussi l'existant et s'arrêterait, mais Prometheus ne verrait alors le job que quelques secondes : le laisser au premier plan. Régler `SPARK_METRICS_TARGET` avant de démarrer `prometheus` (voir plus haut).
 
 Résultats attendus :
 
 - Cible Prometheus `spark-streaming` à `up` pendant le job (Status > Targets).
 - Séries `..._vols_scoring_inputRate_total_Value` et `..._processingRate_total_Value` non nulles pendant le rejeu.
 - Tableau « Vols - flux de démonstration » : débit des topics `vols` et `alertes`, broker à 1, job joignable à 1.
-- **Contrôle des alertes** : sur un topic `alertes` initialement vide, le nombre de messages lus en `read_committed` est égal au nombre de lignes de la table Delta `$RUN/gold/connection_alerts`. L'offset du topic (panneau « Alertes émises ») n'est pas ce nombre : c'est un indicateur d'activité.
+- **Contrôle des alertes** : sur un topic `alertes` initialement vide, le nombre de messages lus en `read_committed` est égal au nombre de lignes de la table Delta `$RUN/gold/connection_alerts`. L'offset du topic (panneau « Offset du topic alertes (activité) ») n'est pas ce nombre : c'est un indicateur d'activité.
 
 ```sh
 # Messages validés du topic alertes (le consommateur s'arrête après 20 s sans message)
@@ -111,4 +123,11 @@ finally:
 PY
 ```
 
-Reste à vérifier : le job de scoring sur la Gold complète du run, l'égalité entre les messages `read_committed` et le compte Delta, et le tableau sur un rejeu long.
+Déjà validé par Youssef sur la Gold complète : voir la section suivante. Reste à vérifier : le tableau sur un rejeu long et la cause du retard du scoring.
+
+## Essai de recette sur la Gold complète (Youssef, #49 @ 84076e5)
+
+- La chaîne rejeu, scoring, alertes s'exécute sur le run Airflow ; la cible Prometheus `spark-streaming` est `up` ; 1 041 messages lus en `read_committed` sur `alertes` pour 1 041 lignes de la table Delta `gold/connection_alerts`.
+- L'offset du topic `alertes` vaut 1 057, soit 1 041 messages et 16 marqueurs de transaction. Le panneau de l'offset s'appelle donc « Offset du topic alertes (activité) » : il ne donne pas le nombre d'alertes, qui reste le contrôle `read_committed` ci-dessus.
+- **Le scoring n'a pas tenu le rythme du déclencheur.** Un lot de scoring a pris 375 s pour 98 départs, contre un déclencheur de 10 s : Spark a signalé `Current batch is falling behind`. Les débits du tableau Grafana reflètent ce retard. Cause non analysée ; aucune optimisation n'a été faite dans ce lot.
+- Non mesuré : comportement du tableau sur un rejeu long.

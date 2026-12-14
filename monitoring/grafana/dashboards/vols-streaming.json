@@ -12,7 +12,7 @@
     {"id": 2, "type": "stat", "title": "Messages dans le topic vols", "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
      "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
      "targets": [{"expr": "sum(kafka_topic_partition_current_offset{topic=\"vols\"})", "refId": "A"}]},
-    {"id": 3, "type": "stat", "title": "Alertes émises (topic alertes)", "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+    {"id": 3, "type": "stat", "title": "Offset du topic alertes (activité, pas un nombre d'alertes)", "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
      "datasource": {"type": "prometheus", "uid": "vols-prometheus"},
      "targets": [{"expr": "sum(kafka_topic_partition_current_offset{topic=\"alertes\"})", "refId": "A"}]},
     {"id": 4, "type": "stat", "title": "Job Spark joignable (1 = oui)", "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
