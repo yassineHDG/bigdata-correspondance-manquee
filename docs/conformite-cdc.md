@@ -14,8 +14,8 @@ Les chemins ci-dessous désignent les emplacements prévus. Renseigner les preuv
 | Analytics | `src/analytics/cube_queries.sql`, `src/analytics/cube.py` | Requêtes Spark SQL sur Gold, agrégats dans `data/gold/cube/` |
 | Machine learning | `src/ml/`, `src/common/` | Pipeline GBT, découpage temporel, métriques et baseline |
 | MLOps (§2, §7, §8) | [DAG Airflow](../README.md#dag-airflow) et [MLflow](../README.md#exécution-complète-sur-la-machine-de-a) | [Graphe et garde-fous](../tests/test_airflow_dag.py), mode échantillon Gold et recette complète avec co-signature A+C. |
-| Restitution | Superset, Grafana, `api/`, `frontend/` | Trois restitutions démontrables en direct |
-| Gouvernance | [Gouvernance et RGPD](gouvernance.md), [catalogue Gold](dictionnaire-gold.md), [dictionnaire Silver](dictionnaire-silver.md) | Dictionnaire de données, sécurité et chapitre RGPD. Brouillon de phase 5 (#45), à finaliser en fin de phase |
+| Restitution | Superset, Grafana, `api/`, `frontend/` | Trois restitutions démontrables en direct. Superset : cinq panneaux ([superset](superset.md), #42 fermée) ; application opérateur #44 sur un extrait figé du rejeu du 1er juillet 2024 |
+| Gouvernance | [Gouvernance et RGPD](gouvernance.md), [catalogue Gold](dictionnaire-gold.md), [dictionnaire Silver](dictionnaire-silver.md) | Dictionnaire de données, sécurité et chapitre RGPD, finalisés en phase 5 (#45) |
 
 ## Recette de phase 4
 
@@ -33,7 +33,7 @@ Voir la [checklist de démonstration](demo-phase4.md) et le [relevé des essais]
 
 ### Vérifications opérateur
 
-Le lot 4 publie une proposition sans exécuter de rebooking. À la base de clôture, les répertoires frontend et API sont des squelettes. La recette du CDC §5, complication 8, reste ouverte pour la phase 5.
+Le lot 4 publie une proposition sans exécuter de rebooking. L'application opérateur et l'API de lecture (#44) sont sur `main` ; la recette de la complication 8 est tenue dans la section de la phase 5 ci-dessous.
 
 - [ ] Le bouton affiche « Proposer à l’opérateur » et ne déclenche aucune réservation.
 - [ ] Les alternatives affichent « disponibilité non vérifiée ».
@@ -325,14 +325,25 @@ sous `data/gold/cube/<splits>/<requête>/`, avec un `manifest.json` qui donne
 la version Delta, les splits et le nombre de lignes par requête. Une sortie
 existante bloque une nouvelle écriture.
 
-## Phase 5 — gouvernance et restitution (#45, brouillon)
+## Phase 5 — gouvernance et restitution (#45)
 
-Statut : rédigé, non validé. À finaliser et à relire en fin de phase, quand les écrans de #44 et les panneaux de #42 existent.
+Statut : finalisé le 15 décembre 2026 sur `main` (commit `22db143`), à relire par B puis à valider par A. Les écrans de #44 (#57, #58) et les cinq panneaux de #42 (#60, #61) sont sur `main`.
 
 | Complication du §5 | Contrôle | État |
 | --- | --- | --- |
-| 7 · Simulation par rejeu | [Limites de la simulation](gouvernance.md#limites-de-la-simulation-par-rejeu), bandeau permanent dans l'application opérateur | Texte rédigé. Bandeau à vérifier dans l'interface (PR 2 de #44) |
-| 8 · Le rebooking n'est pas une prédiction | [Absence de données de sièges](gouvernance.md#absence-de-données-de-disponibilité-des-sièges) | Texte rédigé. Revue d'interface à faire : aucun bouton « Rebooker », « Proposer à l'opérateur », « disponibilité non vérifiée », « non protégés » |
-| 9 · RGPD | [Chapitre en trois parties](gouvernance.md) | Texte rédigé. Durées de conservation décidées par A le 14 décembre 2026. Balayage du dépôt exécuté le 14 décembre 2026 (sortie jointe à la PR #53) : aucune clé, donnée personnelle ni donnée lourde ; valeurs par défaut littérales signalées dans `docker-compose.yml`. À refaire à la clôture de phase |
+| 7 · Simulation par rejeu | [Limites de la simulation](gouvernance.md#limites-de-la-simulation-par-rejeu), bandeau permanent dans l'application opérateur | Vérifié : bandeau permanent (`frontend/src/Banner.tsx`) ; limites du rejeu mises à jour (fenêtre 12 h 00 à 12 h 05 exclue, extrait figé, validation d'octobre 2024 seule, délai non mesurable) |
+| 8 · Le rebooking n'est pas une prédiction | [Absence de données de sièges](gouvernance.md#absence-de-données-de-disponibilité-des-sièges) | Vérifié dans le code de l'interface : « Proposer à l'opérateur » (`ScorePanel.tsx`), « disponibilité non vérifiée » et « non protégée » (`DetailView.tsx`), aucun « Rebooker ». Pas de donnée de places ni de droit à réacheminement ; aucun passager représenté |
+| 9 · RGPD | [Chapitre en trois parties](gouvernance.md) | Durées de conservation décidées par A le 14 décembre 2026, inchangées. Balayage rejoué le 15 décembre 2026 sur `main` (`22db143`, sortie jointe à la PR #45) : aucune clé, donnée personnelle ni donnée lourde. Valeurs par défaut littérales de `docker-compose.yml` (mots de passe Grafana, Superset et base de service, clé Superset de démonstration) documentées comme valeurs locales de démonstration, décision de A du 15 décembre 2026 |
+
+Panneaux Superset de #42 (état final : le taux observé, puis les cinq panneaux des critères de #60 et #61) :
+
+| Critère | Panneau | Source |
+| --- | --- | --- |
+| Taux observé | taux de ratées par jour et par hub, et total | `daily_hub_risk`, déjà livré avant #60 |
+| Risque élevé par hub | part prédite en risque élevé, octobre 2024 seulement | `daily_hub_levels` (#60) |
+| Précision et rappel | 30,03 % et 48,20 % à 0,143, jamais le test | `config/model_validation_v1.json` (#61) |
+| Coût métier | `fp × 1 + fn × 6`, hypothèse post-hoc, tp 187 136 / fp 435 963 / fn 201 098 / tn 7 579 008 | `model_cost_validation` (#61) |
+| Délai alerte vers arrivée | « non mesurable aujourd'hui », aucun chiffre | schéma des alertes sans `emitted_at` (#61) |
+| Alternatives | renvoi à l'application opérateur, disponibilité non vérifiée | API de #44 (#61) |
 
 Dictionnaire de données : [catalogue Gold, scores, alertes, tables de service et API](dictionnaire-gold.md).

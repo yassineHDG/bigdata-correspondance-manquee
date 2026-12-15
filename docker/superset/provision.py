@@ -41,8 +41,8 @@ DELAY_NOTE = (
 ALTERNATIVES_NOTE = (
     "### Alternatives par correspondance : à consulter dans l'application opérateur (#44)\n"
     "Pas de graphique ici et aucune source factice dans Superset. Les alternatives sont servies par l'API de lecture "
-    "(`/api/v1/connections/{id}/alternatives`) depuis `silver_alternatives`, la tranche Silver ATL de novembre 2024 "
-    "figée, et affichées dans l'écran détail de l'application.\n\n"
+    "(`/api/v1/connections/{id}/alternatives`) depuis `silver_alternatives`, l'extrait figé du rejeu du 1er juillet 2024, "
+    "et affichées dans l'écran détail de l'application.\n\n"
     "**Disponibilité non vérifiée** : ce sont des vols postérieurs sur la même route, pas des places disponibles.")
 VALIDATION_FILE = Path(__file__).resolve().parents[2] / "config/model_validation_v1.json"
 
