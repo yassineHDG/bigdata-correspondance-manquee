@@ -5,13 +5,17 @@ A Delta Gold (the Airflow run) is aggregated by Spark at its latest snapshot; a 
 folder (the 5,000-row sample) is aggregated by pandas.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 
 import pandas as pd
+import yaml
 from sqlalchemy import create_engine
 
 DEFAULT_URL = "postgresql+psycopg://vols:vols@127.0.0.1:5433/vols"
+FROZEN_RUN = Path(__file__).resolve().parents[2] / "config/thresholds.yaml"
+COST_COLUMNS = ("tp", "fp", "fn", "tn", "threshold", "run_id")
 
 
 def _with_rate(out):
@@ -57,6 +61,25 @@ def daily_hub_levels_spark(scores):
     return out
 
 
+def read_model_cost(path):
+    """One row of validation counts at the frozen threshold, from a JSON file of B (no Gold, no label read here).
+
+    The file must name the frozen run and threshold, so counts of another run cannot be loaded by mistake.
+    """
+    counts = json.loads(Path(path).read_text(encoding="utf-8"))
+    missing = [c for c in COST_COLUMNS if c not in counts]
+    if missing:
+        raise ValueError(f"cost counts file lacks {missing}")
+    frozen = yaml.safe_load(FROZEN_RUN.read_text(encoding="utf-8"))
+    if (counts["run_id"], counts["threshold"]) != (frozen["run_id"], frozen["threshold"]):
+        raise ValueError(f"cost counts are for run {counts['run_id']} at {counts['threshold']}, "
+                         f"not the frozen run {frozen['run_id']} at {frozen['threshold']}")
+    for name in ("tp", "fp", "fn", "tn"):
+        if not isinstance(counts[name], int) or isinstance(counts[name], bool) or counts[name] < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    return pd.DataFrame([{c: counts[c] for c in COST_COLUMNS}])
+
+
 def read_daily_hub_levels(scores, spark_memory="2g"):
     from delta.tables import DeltaTable
     from src.lakehouse.bronze import spark_session
@@ -95,17 +118,21 @@ def main():
                         "for example <run>/gold/cube/train")
     parser.add_argument("--scores", type=Path, help="gold/connection_scores_valid written by src.ml.scoring_batch: "
                         "loads the daily_hub_levels table from the scores alone, without reading the Gold")
+    parser.add_argument("--cost", type=Path, help="JSON of the validation counts tp, fp, fn, tn at the frozen threshold "
+                        "(with threshold and run_id): loads the model_cost_validation table, without reading the Gold")
     parser.add_argument("--spark-memory", default="2g", help="driver memory when the Gold is a Delta table")
     parser.add_argument("--url", default=os.environ.get("SERVING_DB_URL", DEFAULT_URL))
     args = parser.parse_args()
-    if not (args.gold or args.scores or args.cube):
-        parser.error("give at least one of --gold, --scores and --cube")
+    if not (args.gold or args.scores or args.cube or args.cost):
+        parser.error("give at least one of --gold, --scores, --cube and --cost")
     engine = create_engine(args.url)
     tables = {}
     if args.gold:
         tables["daily_hub_risk"] = read_daily_hub_risk(args.gold.resolve(), args.spark_memory)
     if args.scores:
         tables["daily_hub_levels"] = read_daily_hub_levels(args.scores.resolve(), args.spark_memory)
+    if args.cost:
+        tables["model_cost_validation"] = read_model_cost(args.cost)
     if args.cube:
         tables["risk_cube"] = pd.read_parquet(args.cube / "risk_cube")
     for name, frame in tables.items():

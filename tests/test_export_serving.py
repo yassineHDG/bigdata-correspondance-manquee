@@ -108,3 +108,40 @@ def test_cli_scores_alone_never_reads_the_gold(spark, tmp_path, monkeypatch):
         tables = {row[0] for row in connection.execute("select name from sqlite_master where type = 'table'")}
         assert tables == {"daily_hub_levels"}
         assert connection.execute("select scored_pairs, high_pairs, high_share from daily_hub_levels").fetchone() == (1, 1, 1.0)
+
+
+def test_cost_counts_are_loaded_only_for_the_frozen_run(tmp_path):
+    import json
+
+    from src.analytics.export_serving import read_model_cost
+
+    good = {"tp": 10, "fp": 20, "fn": 5, "tn": 100, "threshold": 0.143, "run_id": "2030ee9f0c6c4d3d947d617a0e256c92"}
+    path = tmp_path / "cost.json"
+    path.write_text(json.dumps(good))
+    assert read_model_cost(path).iloc[0].to_dict() == good
+    for change, message in (({"run_id": "autre"}, "not the frozen run"), ({"threshold": 0.144}, "not the frozen run"),
+                            ({"fp": -1}, "non-negative"), ({"fn": 1.5}, "non-negative")):
+        path.write_text(json.dumps({**good, **change}))
+        with pytest.raises(ValueError, match=message):
+            read_model_cost(path)
+    path.write_text(json.dumps({k: v for k, v in good.items() if k != "tn"}))
+    with pytest.raises(ValueError, match="lacks"):
+        read_model_cost(path)
+
+
+def test_cli_cost_alone_loads_the_cost_table(tmp_path, monkeypatch):
+    import json
+    import sqlite3
+    import sys
+
+    from src.analytics import export_serving
+
+    path = tmp_path / "cost.json"
+    path.write_text(json.dumps({"tp": 1, "fp": 2, "fn": 3, "tn": 4, "threshold": 0.143,
+                                "run_id": "2030ee9f0c6c4d3d947d617a0e256c92"}))
+    db = tmp_path / "serving.db"
+    monkeypatch.setattr(sys, "argv", ["export_serving", "--cost", str(path), "--url", f"sqlite:///{db.as_posix()}"])
+    export_serving.main()
+    with sqlite3.connect(db) as connection:
+        assert connection.execute("select tp, fp, fn, tn, threshold from model_cost_validation").fetchall() == [(1, 2, 3, 4, 0.143)]
+        assert [r[0] for r in connection.execute("select name from sqlite_master where type = 'table'")] == ["model_cost_validation"]
