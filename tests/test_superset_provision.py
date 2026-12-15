@@ -21,3 +21,70 @@ def test_levels_panel_states_its_scope_and_frozen_bounds():
     for bound in ("≥ 0,143", "0,07 inclus à 0,143 exclu", "< 0,07"):
         assert bound in provision.LEVELS_NOTE
     assert "missed" not in provision.HIGH_SHARE["sqlExpression"]
+
+
+def test_validation_panel_quotes_the_frozen_export():
+    note = provision.validation_note()
+    for text in ("30,03 %", "48,20 %", "0,143", "2030ee9f", "Jamais le test"):
+        assert text in note
+
+
+def test_cost_panel_is_an_explicit_post_hoc_hypothesis():
+    assert provision.COST["sqlExpression"] == "SUM(fp) * 1 + SUM(fn) * 6"
+    assert "post-hoc" in provision.COST_CHART
+    assert "ne justifie pas le seuil" in provision.COST_NOTE
+    assert "euros n'est défini" in provision.COST_NOTE
+
+
+def test_delay_panel_shows_no_figure():
+    assert "non mesurable aujourd'hui" in provision.DELAY_NOTE
+    assert "emitted_at" in provision.DELAY_NOTE
+    assert not any(character.isdigit() for character in provision.DELAY_NOTE)
+
+
+def test_alternatives_panel_names_the_real_source_and_unverified_availability():
+    assert "#44" in provision.ALTERNATIVES_NOTE
+    assert "Disponibilité non vérifiée" in provision.ALTERNATIVES_NOTE
+
+
+def test_every_note_is_laid_out_by_name():
+    names = ("validation", "cost", "delay", "alternatives")
+    position = provision.layout([[(f"MARKDOWN:{name}", 12)] for name in names])
+    for name in names:
+        assert position[f"MARKDOWN-{name}"]["meta"]["code"] == provision.NOTES[name]()
+
+
+def test_main_builds_the_four_new_panels_and_skips_missing_tables(monkeypatch, capsys):
+    import io
+    import json
+    import urllib.error
+
+    created, layouts = [], []
+
+    def call(method, path, token=None, body=None):
+        if path.endswith("/login"):
+            return {"access_token": "t"}
+        if method == "GET":
+            return {"result": []}
+        if method == "PUT":
+            layouts.append(json.loads(body["position_json"]))
+            return {}
+        if path.startswith("/api/v1/dataset/") and body["table_name"] in missing:
+            raise urllib.error.HTTPError(path, 422, "no table", {}, io.BytesIO())
+        created.append((path, body.get("slice_name") or body.get("table_name")))
+        return {"id": len(created)}
+
+    monkeypatch.setattr(provision, "call", call)
+    missing = {"daily_hub_levels", "model_cost_validation"}
+    provision.main()
+    assert "model_cost_validation skipped" in capsys.readouterr().out
+    keys = layouts[-1]["GRID_ID"]["children"]
+    assert [layouts[-1][key]["children"][0] for key in keys][-3:] == [
+        "MARKDOWN-validation", "MARKDOWN-delay", "MARKDOWN-alternatives"]
+    assert not any(name == provision.COST_CHART for _, name in created)
+
+    created.clear(), layouts.clear()
+    missing.clear()
+    provision.main()
+    assert provision.COST_CHART in [name for _, name in created]
+    assert "MARKDOWN-cost" in layouts[-1]

@@ -22,10 +22,18 @@ Superset : http://127.0.0.1:8088 (`admin`, mot de passe `SUPERSET_ADMIN_PASSWORD
   ```powershell
   python -m src.analytics.export_serving --scores "$run/gold/connection_scores_valid"
   ```
+- Précision et rappel au seuil gelé : bloc de texte dont les chiffres sont lus dans `config/model_validation_v1.json` par `provision.py`, jamais saisis à la main.
+- Coût relatif : graphique sur la table `model_cost_validation`, une ligne `tp, fp, fn, tn, threshold, run_id` chargée par `export_serving --cost <fichier JSON>`. L'export refuse un fichier d'un autre run ou d'un autre seuil que `config/thresholds.yaml`, et ne lit ni la Gold ni les scores. Sans la table, `provision.py` saute ce graphique et l'indique. Le fichier est fourni par B à partir de la validation d'octobre 2024 (`tn` = paires labellisées − tp − fp − fn) :
+
+  ```powershell
+  python -m src.analytics.export_serving --cost cost_validation.json
+  ```
+- Délai alerte vers arrivée : bloc « non mesurable aujourd'hui », sans chiffre.
+- Alternatives : bloc qui renvoie à l'application opérateur (#44), disponibilité non vérifiée.
 
 ## Décisions de A pour les cinq critères de #42
 
-Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'octobre 2024). Case cochée = **décision prise**. Seul le panneau de la décision 1 est livré ; pour les autres critères, la mention « Panneau » dit ce qui reste à faire. Les chiffres de la validation viennent de A et B ; ils ne sont pas recalculés dans ce dépôt.
+Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'octobre 2024). Case cochée = **décision prise**. Les cinq panneaux sont livrés ; la mention « Panneau » dit ce qui est affiché. Les chiffres de la validation viennent de A et B ; ils ne sont pas recalculés dans ce dépôt.
 
 - [x] **Risque élevé par aéroport et par jour** (décision 1). Élevé : score ≥ 0,143 (seuil gelé). Moyen : 0,07 inclus à 0,143 exclu. Faible : < 0,07. Mêmes bornes que les écrans de #44. Validation octobre 2024 :
 
@@ -36,10 +44,10 @@ Les cinq décisions sont tranchées (n°1 validée par B sur la validation d'oct
   | Faible | 84,25 % | 2,0 % |
 
   « Faible » ne veut pas dire « sûr » : 36 % des correspondances ratées tombent en faible. Le taux observé de la Gold reste un panneau **séparé** du risque prédit. Panneau : « Part prédite en risque élevé par hub — octobre 2024 uniquement (validation), test non scoré », sur la table `daily_hub_levels` (`SUM(high_pairs) / SUM(scored_pairs)` par hub, filtre `split = valid`), précédé d'un bloc qui rappelle la mention et les bornes. Il a son propre dataset et son propre graphique : il n'est jamais combiné avec le taux observé de `daily_hub_risk`. La table vient des seuls scores de validation (`export_serving --scores`) : ni Gold, ni label, ni test. Sans cette table, `provision.py` ne crée que les panneaux du taux observé et l'indique.
-- [x] **Précision et rappel au seuil** (décision 2). Source : validation octobre 2024 du run gelé `2030ee9f`, au seuil 0,143 : précision 30,03 %, rappel 48,20 %. Jamais le jeu de test, et jamais les 0,3006 et 0,4793 du run de recette de Youssef (seuil 0,144, autre run). Panneau : à créer (chiffres fixes issus de la validation, source citée).
-- [x] **Coût métier** (décision 3). Hypothèse de démonstration explicite : faux positif × 1 et faux négatif × 6, car (1 − 0,143) / 0,143 ≈ 6,0, soit « une correspondance manquée ≈ 6 fois une fausse alerte ». C'est une hypothèse **post-hoc** : elle ne justifie pas l'origine du seuil, qui a été choisi par contrainte (rappel maximal avec une précision d'au moins 0,30). Aucun coût en euros n'est défini. Panneau : à créer avec cette formule, présentée comme hypothèse.
-- [x] **Délai entre l'alerte et l'arrivée prévue de l'entrant** (décision 4). Non mesurable aujourd'hui : le schéma des alertes n'a pas d'instant d'émission. Le futur panneau indiquera « non mesurable » et n'affichera aucun chiffre. Proposition pour un lot ultérieur : ajouter `emitted_at` en UTC, en temps événementiel. Panneau : à créer en l'état « non mesurable ».
-- [x] **Alternatives par correspondance** (décision 5). Panneau à créer avec la mention « en attente de #44 ». Source future : la tranche Silver ATL de novembre 2024 figée, prévue à la PR 3 de #44. Aucune source factice. Panneau : à créer en l'état « en attente ».
+- [x] **Précision et rappel au seuil** (décision 2). Source : validation octobre 2024 du run gelé `2030ee9f`, au seuil 0,143 : précision 30,03 %, rappel 48,20 %. Jamais le jeu de test, et jamais les 0,3006 et 0,4793 du run de recette de Youssef (seuil 0,144, autre run). Panneau : bloc de texte avec les chiffres de `config/model_validation_v1.json`, source citée.
+- [x] **Coût métier** (décision 3). Hypothèse de démonstration explicite : faux positif × 1 et faux négatif × 6, car (1 − 0,143) / 0,143 ≈ 6,0, soit « une correspondance manquée ≈ 6 fois une fausse alerte ». C'est une hypothèse **post-hoc** : elle ne justifie pas l'origine du seuil, qui a été choisi par contrainte (rappel maximal avec une précision d'au moins 0,30). Aucun coût en euros n'est défini. Panneau : coût relatif `SUM(fp) × 1 + SUM(fn) × 6` sur `model_cost_validation`, présenté comme hypothèse post-hoc.
+- [x] **Délai entre l'alerte et l'arrivée prévue de l'entrant** (décision 4). Non mesurable aujourd'hui : le schéma des alertes n'a pas d'instant d'émission. Le futur panneau indiquera « non mesurable » et n'affichera aucun chiffre. Proposition pour un lot ultérieur : ajouter `emitted_at` en UTC, en temps événementiel. Panneau : bloc « non mesurable », sans chiffre.
+- [x] **Alternatives par correspondance** (décision 5). Source : la tranche Silver ATL de novembre 2024 figée, servie par l'API de #44. Aucune source factice dans Superset. Panneau : bloc qui renvoie à l'application opérateur, disponibilité non vérifiée.
 
 Autre point : **cube**. `--cube <dossier du cube>` charge `risk_cube` (voir plus bas). Essayé sur l'échantillon, puis sur la Gold complète chez Youssef (voir la section d'essai en fin de document).
 
@@ -105,4 +113,4 @@ Reste à vérifier après cette étape : les panneaux des cinq critères, une fo
 
 Attribution des durées, d'après le rapport de Youssef : les 16 min 8 s sont la durée de la commande d'export lancée avec `--cube`, qui **relance l'export complet** (agrégation Spark de `daily_hub_risk`, puis chargement de `risk_cube`). Elles ne mesurent ni la génération du cube par `python -m src.analytics.cube` (durée non rapportée), ni l'import de `risk_cube` seul (non séparé). L'écart avec les 22 min 32 s du premier export n'est pas expliqué.
 
-L'export, `--cube` et le tableau de bord ont fonctionné. Limites connues : la mémoire du driver pendant l'export et le temps de chargement du tableau de bord n'ont pas été mesurés. Les cinq critères de #42 ont une décision (section plus haut) mais aucun panneau livré : ils restent non couverts à l'écran.
+L'export, `--cube` et le tableau de bord ont fonctionné. Limites connues : la mémoire du driver pendant l'export et le temps de chargement du tableau de bord n'ont pas été mesurés. Les panneaux des cinq critères de #42 ont été ajoutés ensuite (section « Fait ») ; leur rendu reste à valider sur les données de B.
