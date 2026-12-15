@@ -88,3 +88,23 @@ def test_main_builds_the_four_new_panels_and_skips_missing_tables(monkeypatch, c
     provision.main()
     assert provision.COST_CHART in [name for _, name in created]
     assert "MARKDOWN-cost" in layouts[-1]
+
+
+def test_notes_are_tall_enough_for_a_narrow_pane():
+    for name, note in provision.NOTES.items():
+        height = provision.note_height(note())
+        lines = sum(-(-len(p) // 60) for p in note().split("\n") if p.strip())
+        assert height * provision.GRID_UNIT_PX >= lines * provision.NOTE_LINE_PX, name
+    position = provision.layout([[("MARKDOWN:cost", 12)]])
+    assert position["MARKDOWN-cost"]["meta"]["height"] == provision.note_height(provision.COST_NOTE)
+    assert provision.note_height(provision.COST_NOTE) > provision.note_height(provision.DELAY_NOTE) > 10
+
+
+def test_superset_formats_numbers_the_french_way(monkeypatch):
+    monkeypatch.setenv("SUPERSET_SECRET_KEY", "test")
+    path = PATH.with_name("superset_config.py")
+    config = importlib.util.module_from_spec(importlib.util.spec_from_file_location("superset_config", path))
+    config.__spec__.loader.exec_module(config)
+    assert config.D3_FORMAT["decimal"] == ","
+    assert config.D3_FORMAT["thousands"] in (" ", " ", " ")
+    assert provision.COST["label"] == "cout_relatif"

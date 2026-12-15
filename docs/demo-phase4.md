@@ -2,6 +2,8 @@
 
 Sur main après fusion, présenter une **simulation par rejeu** de départs historiques du 1er juillet 2024, de 12 h 00 incluse à 12 h 05 exclue UTC.
 
+Pour la démonstration complète (Superset et application opérateur comprises), voir [demo-46.md](demo-46.md).
+
 ## Prérequis
 
 Depuis la racine sous WSL, utiliser Java, Docker Compose v2 et les snapshots Silver vols/correspondances v0 et Gold features v3 de A (ou une copie vérifiée selon [le manifeste](../config/parity.yaml)). Le producteur, le scoring et la reprise ont besoin de Silver. La parité exige aussi Gold v3. Pour le scoring et la reprise, utiliser le registre de A avec le pipeline MLflow v1, le run 2030ee9f0c6c4d3d947d617a0e256c92 et le seuil gelé 0,143. Les artefacts du modèle doivent être accessibles. Les alertes exigent la table de scores produite pendant la démo.

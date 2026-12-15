@@ -346,4 +346,6 @@ Panneaux Superset de #42 (état final : le taux observé, puis les cinq panneaux
 | Délai alerte vers arrivée | « non mesurable aujourd'hui », aucun chiffre | schéma des alertes sans `emitted_at` (#61) |
 | Alternatives | renvoi à l'application opérateur, disponibilité non vérifiée | API de #44 (#61) |
 
+Script de la démonstration chronométrée (#46) : [demo-46.md](demo-46.md).
+
 Dictionnaire de données : [catalogue Gold, scores, alertes, tables de service et API](dictionnaire-gold.md).

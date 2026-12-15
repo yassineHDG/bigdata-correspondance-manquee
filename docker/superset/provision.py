@@ -1,5 +1,6 @@
 """Create the Vols database, dataset, charts and dashboard in a running Superset (idempotent)."""
 import json
+import math
 import os
 import urllib.error
 import urllib.parse
@@ -45,6 +46,17 @@ ALTERNATIVES_NOTE = (
     "et affichées dans l'écran détail de l'application.\n\n"
     "**Disponibilité non vérifiée** : ce sont des vols postérieurs sur la même route, pas des places disponibles.")
 VALIDATION_FILE = Path(__file__).resolve().parents[2] / "config/model_validation_v1.json"
+
+
+NOTE_CHARS_PER_LINE = 55  # a markdown cell in a ~640 px pane holds about 60 characters per line
+NOTE_LINE_PX, NOTE_PARAGRAPH_PX, NOTE_PADDING_PX, GRID_UNIT_PX = 22, 14, 40, 8
+
+
+def note_height(text):
+    """Grid height of a markdown cell, sized for a narrow pane so that no line is cut."""
+    paragraphs = [p for p in text.split("\n") if p.strip()]
+    lines = sum(math.ceil(len(p) / (NOTE_CHARS_PER_LINE * (0.7 if p.startswith("#") else 1))) for p in paragraphs)
+    return math.ceil((lines * NOTE_LINE_PX + len(paragraphs) * NOTE_PARAGRAPH_PX + NOTE_PADDING_PX) / GRID_UNIT_PX)
 
 
 def percent(value):
@@ -148,7 +160,7 @@ def layout(rows):
             note = isinstance(cell, str)
             name = "levels" if cell == "MARKDOWN" else str(cell).partition(":")[2]
             key = f"MARKDOWN-{name}" if note else f"CHART-{cell}"
-            meta = ({"code": NOTES[name](), "width": width, "height": 26} if note
+            meta = ({"code": NOTES[name](), "width": width, "height": note_height(NOTES[name]())} if note
                     else {"chartId": cell, "width": width, "height": 60})
             position[row]["children"].append(key)
             position[key] = {"type": "MARKDOWN" if note else "CHART", "id": key, "children": [],
