@@ -196,12 +196,12 @@ export default function App() {
               <p className="card-sub">Un clic sur un aéroport filtre la liste.</p>
               <HubMap hub={hub} hubs={hubs} />
             </section>
-            <TimelineCard meta={meta} clock={clock} setClock={setClock} />
+            <ImportanceCard />
             </div>
             <HubCard hubs={hubs} hub={hub} />
             <ModelCard meta={meta} validation={validation} />
             <ExposedCard items={high.items} onSelect={select} />
-            <ImportanceCard />
+            <TimelineCard meta={meta} clock={clock} setClock={setClock} />
           </div>
           <div className="local">
             <nav className="tabs" aria-label="Niveau de risque">

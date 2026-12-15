@@ -2172,7 +2172,7 @@ a:hover {
   display: grid;
   grid-column: span 6;
   grid-row: span 3;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 1fr auto;
   gap: 16px;
 }
 
@@ -2330,7 +2330,7 @@ a:hover {
 }
 
 .card-timeline {
-  align-content: center;
+  grid-column: span 6;
 }
 
 .track {
@@ -2404,7 +2404,6 @@ a:hover {
 }
 
 .card-importance {
-  grid-column: span 6;
   grid-row: span 1;
   background: linear-gradient(160deg, #f7fcf8, #d3ecd9);
 }
@@ -2513,8 +2512,7 @@ a:hover {
   }
   .bento-left,
   .card-exposed,
-  .card-timeline,
-  .card-importance {
+  .card-timeline {
     grid-column: span 12;
     grid-row: auto;
   }
@@ -2573,4 +2571,272 @@ a:hover {
   .views a {
     padding: 0 12px;
   }
+}
+
+/* ================= Grain, dégradés de maille et verre =================
+   Couleurs : lilas et magenta vers corail et orange (aube), blob orange-rouge sur crème, vert profond à lumière crème.
+   Le verre laisse voir le dégradé fixe qui passe dessous quand la page défile. */
+
+:root {
+  --cream: #fdf6e6;
+  --glass: rgba(255, 255, 255, 0.44);
+  --glass-soft: rgba(255, 255, 255, 0.3);
+  --glass-strong: rgba(255, 255, 255, 0.64);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 20px 50px rgba(120, 40, 30, 0.12);
+  --forest: #0b4f3c;
+  --forest-glass: rgba(10, 74, 56, 0.7);
+}
+
+.app {
+  background:
+    radial-gradient(58% 48% at 8% 2%, rgba(176, 186, 240, 0.95), transparent 70%),
+    radial-gradient(48% 42% at 96% 12%, rgba(214, 95, 180, 0.6), transparent 72%),
+    radial-gradient(46% 44% at 50% 55%, rgba(240, 85, 78, 0.34), transparent 72%),
+    radial-gradient(60% 50% at 6% 96%, rgba(255, 158, 84, 0.85), transparent 70%),
+    radial-gradient(64% 52% at 92% 100%, rgba(255, 76, 24, 0.82), transparent 70%),
+    var(--cream);
+  background-attachment: fixed;
+}
+
+/* Grain de film par-dessus tout, sans jamais capter la souris */
+.app::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0.32;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .7 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* En-tête : vert profond, lumière crème en bas à droite, fondu vers la page */
+.band {
+  background:
+    radial-gradient(46% 70% at 92% 108%, rgba(239, 232, 208, 0.85), transparent 70%),
+    radial-gradient(60% 90% at 70% -10%, rgba(40, 128, 96, 0.9), transparent 70%),
+    linear-gradient(180deg, #0a4a38 0%, #12664c 58%, rgba(40, 128, 96, 0) 100%);
+}
+
+/* Verre : cartes, lignes, listes, fenêtres */
+.kpi,
+.card,
+.row,
+.hubcard,
+.block,
+.panel,
+.hub-row,
+.local,
+.model-foot,
+.skeleton-row {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.row,
+.hub-row,
+.skeleton-row {
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}
+
+.local {
+  background: var(--glass-soft);
+  border-radius: 20px;
+  padding-inline: 12px;
+}
+
+.kpi-all {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.26));
+}
+
+.kpi-high {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 70, 70, 0.34));
+}
+
+.kpi-medium {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(255, 176, 40, 0.38));
+}
+
+.kpi-low {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5), rgba(60, 190, 110, 0.32));
+}
+
+.kpi[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--forest), var(--glass-shadow);
+}
+
+.kpi-go,
+.pill-ghost,
+.replay-controls button,
+.sheet-close {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.kpi-go {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.card-map,
+.card-hub,
+.card-importance,
+.card-exposed,
+.card-timeline {
+  background: var(--glass);
+}
+
+.card-hub {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.46), rgba(255, 170, 90, 0.3));
+}
+
+.card-importance {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.46), rgba(120, 190, 140, 0.3));
+}
+
+.card-model {
+  background:
+    radial-gradient(80% 70% at 90% 0%, rgba(239, 232, 208, 0.32) 0, transparent 65%),
+    var(--forest-glass);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 20px 50px rgba(8, 60, 44, 0.3);
+}
+
+.card-map .hubmap,
+.hubmap {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.home .row[data-level='high'] {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5) 35%, rgba(255, 80, 80, 0.26));
+}
+
+.home .row[data-level='medium'] {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5) 35%, rgba(255, 180, 50, 0.3));
+}
+
+.home .row[data-level='low'] {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.5) 35%, rgba(70, 190, 120, 0.24));
+}
+
+.exposed-icon[data-level='high'] {
+  background: rgba(255, 90, 90, 0.28);
+}
+
+.exposed-icon[data-level='medium'] {
+  background: rgba(255, 180, 50, 0.34);
+}
+
+.exposed-icon[data-level='low'] {
+  background: rgba(70, 190, 120, 0.3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-exposed button:hover {
+    background: rgba(255, 255, 255, 0.5);
+  }
+}
+
+.track::before {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.track-fill {
+  background: linear-gradient(90deg, #ffb27a, #f0554e 60%, #d65fb4);
+}
+
+.track-pin {
+  background: var(--forest);
+}
+
+.track button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.card-importance .bar {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.card-importance .bar > span {
+  background: linear-gradient(90deg, #1f7a5a, #0b4f3c);
+}
+
+/* Contrôles de formulaire et fenêtre */
+.hub select,
+.sort select {
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-edge);
+}
+
+.nav .hub select {
+  background: rgba(255, 255, 255, 0.16);
+  border: 0;
+}
+
+.scrim {
+  background: rgba(14, 40, 30, 0.28);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.sheet {
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: blur(40px) saturate(170%);
+  backdrop-filter: blur(40px) saturate(170%);
+}
+
+.sheet-map {
+  background: transparent;
+}
+
+.sheet .map-land,
+.map-land {
+  fill: rgba(255, 255, 255, 0.55);
+}
+
+.model-foot {
+  border-radius: 24px;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 20px 24px;
+}
+
+/* Sans verre flouté (Firefox ancien, économie d'énergie) : fond plus opaque pour rester lisible */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .kpi, .card, .row, .hubcard, .block, .panel, .hub-row, .local, .model-foot, .sheet {
+    background: rgba(255, 255, 255, 0.86);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .kpi, .card, .row, .hubcard, .block, .panel, .hub-row, .local, .model-foot, .sheet {
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .app::after {
+    display: none;
+  }
+}
+
+.card-map {
+  grid-template-rows: auto auto 1fr;
+}
+
+.card-map .hubmap {
+  align-self: center;
+}
+
+.dash .hubmap svg,
+.card-map .hubmap svg {
+  max-height: 460px;
 }
