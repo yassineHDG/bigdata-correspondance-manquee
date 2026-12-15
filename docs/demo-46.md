@@ -40,17 +40,21 @@ docker compose --profile superset restart superset
 
 **Données de l'application opérateur.** Dossier d'extrait figé du rejeu (`connection_scores`, `connection_alerts`, `connection_features`, `silver_connections`, `silver_flights`, `silver_alternatives`, environ 750 Ko), fourni par C hors de Git. Sans lui, l'application affiche les scores mais ni les vols ni les alternatives.
 
-Rangement du zip de l'extrait : un dossier par table, avec ces noms exacts, car l'API lit un dossier par table. La table `gold_features` du zip se range sous le nom `connection_features`.
+Le zip de l'extrait (`vols-extrait-rejeu-2024-07-01.zip`, environ 750 Ko, fourni hors de Git) contient des fichiers `.parquet` à plat, pas des dossiers. L'API lit un dossier par table : il faut ranger chaque fichier dans un dossier de ce nom, et `gold_features.parquet` devient `connection_features`. `silver_replayed_departures.parquet` et `README.md` sont ignorés par l'API.
 
 ```sh
+unzip <zip de l'extrait> -d "$PWD/data/extrait"
 mkdir -p "$PWD/data/api"
-unzip <zip de l'extrait> -d "$PWD/data/api"
-# si le zip contient gold_features : mv "$PWD/data/api/gold_features" "$PWD/data/api/connection_features"
+for t in connection_scores connection_alerts silver_alternatives silver_connections silver_flights; do
+  mkdir -p "$PWD/data/api/$t" && cp "$PWD/data/extrait/$t.parquet" "$PWD/data/api/$t/part-0.parquet"
+done
+mkdir -p "$PWD/data/api/connection_features"
+cp "$PWD/data/extrait/gold_features.parquet" "$PWD/data/api/connection_features/part-0.parquet"
 ls "$PWD/data/api"
 export VOLS_API_DATA_DIR="$PWD/data/api"
 ```
 
-`ls` doit lister exactement `connection_alerts`, `connection_features`, `connection_scores`, `silver_alternatives`, `silver_connections` et `silver_flights`. Si un dossier manque ou garde un autre nom, l'application n'affiche que les scores (ou rien). `data/` n'est jamais versionné.
+`ls` doit lister exactement `connection_alerts`, `connection_features`, `connection_scores`, `silver_alternatives`, `silver_connections` et `silver_flights`. Si un dossier manque ou garde un autre nom, l'API répond `connection_scores not found` ou l'application n'affiche que les scores. `data/` n'est jamais versionné.
 
 ## Étape 1 · Démarrage Compose
 
