@@ -40,9 +40,17 @@ docker compose --profile superset restart superset
 
 **Données de l'application opérateur.** Dossier d'extrait figé du rejeu (`connection_scores`, `connection_alerts`, `connection_features`, `silver_connections`, `silver_flights`, `silver_alternatives`, environ 750 Ko), fourni par C hors de Git. Sans lui, l'application affiche les scores mais ni les vols ni les alternatives.
 
+Rangement du zip de l'extrait : un dossier par table, avec ces noms exacts, car l'API lit un dossier par table. La table `gold_features` du zip se range sous le nom `connection_features`.
+
 ```sh
-export VOLS_API_DATA_DIR="<dossier de l'extrait>"
+mkdir -p "$PWD/data/api"
+unzip <zip de l'extrait> -d "$PWD/data/api"
+# si le zip contient gold_features : mv "$PWD/data/api/gold_features" "$PWD/data/api/connection_features"
+ls "$PWD/data/api"
+export VOLS_API_DATA_DIR="$PWD/data/api"
 ```
+
+`ls` doit lister exactement `connection_alerts`, `connection_features`, `connection_scores`, `silver_alternatives`, `silver_connections` et `silver_flights`. Si un dossier manque ou garde un autre nom, l'application n'affiche que les scores (ou rien). `data/` n'est jamais versionné.
 
 ## Étape 1 · Démarrage Compose
 
@@ -72,7 +80,7 @@ Commande :
 python -B -m src.ingestion.kafka_replay_producer --data-dir "$RUN" --bootstrap-server 127.0.0.1:9092 --start 2024-07-01T12:00:00Z --end 2024-07-01T12:05:00Z --speed 60 --spark-memory 2g
 ```
 
-Résultat attendu : **98 départs** dans le journal du producteur, sur le topic `vols` (A a mesuré 20 s pour ce rejeu).
+Résultat attendu : **98 départs** dans le journal du producteur, sur le topic `vols` (compter environ 47 s mesurées à la répétition de B ; A avait relevé 20 s sur sa machine).
 
 À dire : « Nous rejouons cinq minutes de départs réels du 1er juillet 2024, accélérées 60 fois. Le modèle ne voit que ce qui est connu à l'instant de décision. »
 
@@ -141,6 +149,11 @@ Parcours :
 À dire : « L'opérateur voit les correspondances en danger, comprend pourquoi, et choisit. Le système propose, il ne réserve rien. Nous ne savons pas s'il reste des places : les sources n'ont pas ces données. »
 
 Limites à assumer : extrait figé du rejeu du 1er juillet 2024 ; les alternatives vont du 1er juillet 14 h 20 au 2 juillet 6 h 59 UTC et leur **disponibilité n'est pas vérifiée** ; aucun passager n'est représenté ; « risque faible » ne signifie pas « sûr » ; les chiffres d'importance globale viennent de `config/model_importance_v1.json` et n'expliquent pas une prédiction.
+
+## Limites connues du script
+
+- Les couleurs du tableau Grafana n'ont pas été retouchées : certains panneaux gardent les couleurs par défaut, sans lien avec le niveau de risque.
+- `docker compose up --build` reconstruit les images : la première exécution est nettement plus longue que les suivantes. Pour la répétition chronométrée, construire les images avant le chrono.
 
 ## Arrêt
 
