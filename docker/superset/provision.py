@@ -1,5 +1,6 @@
 """Create the Vols database, dataset, charts and dashboard in a running Superset (idempotent)."""
 import json
+import math
 import os
 import urllib.error
 import urllib.parse
@@ -47,6 +48,17 @@ ALTERNATIVES_NOTE = (
 VALIDATION_FILE = Path(__file__).resolve().parents[2] / "config/model_validation_v1.json"
 
 
+NOTE_CHARS_PER_LINE = 55  # a markdown cell in a ~640 px pane holds about 60 characters per line
+NOTE_LINE_PX, NOTE_PARAGRAPH_PX, NOTE_PADDING_PX, GRID_UNIT_PX = 22, 14, 40, 8
+
+
+def note_height(text):
+    """Grid height of a markdown cell, sized for a narrow pane so that no line is cut."""
+    paragraphs = [p for p in text.split("\n") if p.strip()]
+    lines = sum(math.ceil(len(p) / (NOTE_CHARS_PER_LINE * (0.7 if p.startswith("#") else 1))) for p in paragraphs)
+    return math.ceil((lines * NOTE_LINE_PX + len(paragraphs) * NOTE_PARAGRAPH_PX + NOTE_PADDING_PX) / GRID_UNIT_PX)
+
+
 def percent(value):
     return f"{value * 100:.2f}".replace(".", ",") + " %"
 
@@ -70,10 +82,25 @@ def call(method, path, token=None, body=None):
         return json.load(response)
 
 
+def find_all(token, resource, column, value):
+    """Ids of every object whose column equals value, oldest first.
+
+    The names are compared here, not by a Superset filter: the filter missed names holding "×" or "+",
+    so the cost chart was created again on every run.
+    """
+    ids, page = [], 0
+    while True:
+        query = urllib.parse.quote(json.dumps({"page": page, "page_size": 100, "columns": ["id", column]}))
+        rows = call("GET", f"/api/v1/{resource}/?q={query}", token)["result"]
+        ids += [row["id"] for row in rows if row.get(column) == value]
+        if len(rows) < 100:
+            return sorted(ids)
+        page += 1
+
+
 def find(token, resource, column, value):
-    query = urllib.parse.quote(json.dumps({"filters": [{"col": column, "opr": "eq", "value": value}]}))
-    rows = call("GET", f"/api/v1/{resource}/?q={query}", token)["result"]
-    return rows[0]["id"] if rows else None
+    ids = find_all(token, resource, column, value)
+    return ids[0] if ids else None
 
 
 def ensure(token, resource, column, value, body):
@@ -93,7 +120,7 @@ def main():
     charts = {
         "Taux de correspondances ratées par jour et par aéroport": ("echarts_timeseries_bar", {
             "x_axis": "day", "metrics": [RATE], "groupby": ["hub"], "time_grain_sqla": "P1D"}),
-        "Taux de correspondances ratées (total)": ("big_number_total", {"metric": RATE}),
+        "Taux de correspondances ratées (total)": ("big_number_total", {"metric": RATE, "y_axis_format": ".2%"}),
     }
     ids = {name: chart(token, dashboard, dataset, name, viz, params) for name, (viz, params) in charts.items()}
     rows = [[(ids[name], 6) for name in charts]]
@@ -126,7 +153,11 @@ def main():
 
 def chart(token, dashboard, dataset, name, viz, params):
     datasource = {"datasource_id": dataset, "datasource_type": "table"}
-    return ensure(token, "chart", "slice_name", name, {
+    existing = find_all(token, "chart", "slice_name", name)
+    for duplicate in existing[1:]:  # copies left by earlier runs: keep the oldest chart
+        call("DELETE", f"/api/v1/chart/{duplicate}", token)
+        print(f"deleted duplicate chart {duplicate}: {name}")
+    return existing[0] if existing else ensure(token, "chart", "slice_name", name, {
         "slice_name": name, "viz_type": viz, "dashboards": [dashboard], **datasource,
         "params": json.dumps({**datasource, "viz_type": viz, **params})})
 
@@ -148,7 +179,7 @@ def layout(rows):
             note = isinstance(cell, str)
             name = "levels" if cell == "MARKDOWN" else str(cell).partition(":")[2]
             key = f"MARKDOWN-{name}" if note else f"CHART-{cell}"
-            meta = ({"code": NOTES[name](), "width": width, "height": 26} if note
+            meta = ({"code": NOTES[name](), "width": width, "height": note_height(NOTES[name]())} if note
                     else {"chartId": cell, "width": width, "height": 60})
             position[row]["children"].append(key)
             position[key] = {"type": "MARKDOWN" if note else "CHART", "id": key, "children": [],

@@ -88,3 +88,74 @@ def test_main_builds_the_four_new_panels_and_skips_missing_tables(monkeypatch, c
     provision.main()
     assert provision.COST_CHART in [name for _, name in created]
     assert "MARKDOWN-cost" in layouts[-1]
+
+
+def test_notes_are_tall_enough_for_a_narrow_pane():
+    for name, note in provision.NOTES.items():
+        height = provision.note_height(note())
+        lines = sum(-(-len(p) // 60) for p in note().split("\n") if p.strip())
+        assert height * provision.GRID_UNIT_PX >= lines * provision.NOTE_LINE_PX, name
+    position = provision.layout([[("MARKDOWN:cost", 12)]])
+    assert position["MARKDOWN-cost"]["meta"]["height"] == provision.note_height(provision.COST_NOTE)
+    assert provision.note_height(provision.COST_NOTE) > provision.note_height(provision.DELAY_NOTE) > 10
+
+
+def test_superset_formats_numbers_the_french_way(monkeypatch):
+    monkeypatch.setenv("SUPERSET_SECRET_KEY", "test")
+    path = PATH.with_name("superset_config.py")
+    config = importlib.util.module_from_spec(importlib.util.spec_from_file_location("superset_config", path))
+    config.__spec__.loader.exec_module(config)
+    assert config.D3_FORMAT["decimal"] == ","
+    assert config.D3_FORMAT["thousands"] in (" ", " ", " ")
+    assert provision.COST["label"] == "cout_relatif"
+
+
+class FakeSuperset:
+    """In-memory Superset: enough of the REST API to provision twice and look at what was created."""
+
+    def __init__(self):
+        self.objects = {"database": [], "dataset": [], "dashboard": [], "chart": []}
+
+    def __call__(self, method, path, token=None, body=None):
+        import json
+        import urllib.parse
+
+        if path.endswith("/login"):
+            return {"access_token": "t"}
+        resource = path.split("/")[3]
+        if method == "GET" and "/?q=" in path:
+            json.loads(urllib.parse.unquote(path.split("?q=")[1]))  # the query must be valid JSON
+            return {"result": [dict(o) for o in self.objects[resource]]}
+        if method == "POST":
+            name = body.get("slice_name") or body.get("table_name") or body.get("database_name") or body.get("dashboard_title")
+            row = {"id": sum(len(v) for v in self.objects.values()) + 1, "slice_name": body.get("slice_name"),
+                   "table_name": body.get("table_name"), "database_name": body.get("database_name"),
+                   "dashboard_title": body.get("dashboard_title"), "name": name}
+            self.objects[resource].append(row)
+            return {"id": row["id"]}
+        if method == "DELETE":
+            self.objects[resource] = [o for o in self.objects[resource] if o["id"] != int(path.rsplit("/", 1)[1])]
+        return {}
+
+
+def test_provisioning_twice_creates_each_chart_once(monkeypatch):
+    fake = FakeSuperset()
+    monkeypatch.setattr(provision, "call", fake)
+    provision.main()
+    first = sorted(c["slice_name"] for c in fake.objects["chart"])
+    provision.main()
+    assert sorted(c["slice_name"] for c in fake.objects["chart"]) == first
+    assert provision.COST_CHART in first
+    assert len(first) == len(set(first))
+
+
+def test_provisioning_removes_the_duplicates_of_earlier_runs(monkeypatch):
+    fake = FakeSuperset()
+    monkeypatch.setattr(provision, "call", fake)
+    provision.main()
+    cost = next(c for c in fake.objects["chart"] if c["slice_name"] == provision.COST_CHART)
+    for number in (101, 102):
+        fake.objects["chart"].append({**cost, "id": number})
+    provision.main()
+    kept = [c["id"] for c in fake.objects["chart"] if c["slice_name"] == provision.COST_CHART]
+    assert kept == [cost["id"]]
