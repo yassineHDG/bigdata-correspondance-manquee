@@ -372,7 +372,7 @@ Deux limites sont connues et non corrigées. Les couleurs du tableau n'ont pas �
 
 ![Grafana après le rejeu](figures/f4b-grafana.jpg){.capture}
 
-*Figure F4b - Capture de B, Grafana après le rejeu du 1er juillet 2024. Les compteurs rouges et le zéro Spark vert sont des couleurs par défaut. L’offset 1 057 comprend 16 marqueurs de transaction. Le panneau Spark sans données correspond au mode available-now [R29][R32].*
+*Figure F4b - Capture de B, Grafana après le rejeu du 1er juillet 2024. Couleurs par défaut, sans lien avec le niveau de risque. L’offset 1 057 comprend 16 marqueurs de transaction. Le panneau Spark sans données correspond au mode available-now [R29][R32].*
 
 ## 6.3 L'API de lecture et l'application opérateur
 
@@ -388,7 +388,7 @@ Les alternatives sont les vols postérieurs sur la même route, triés par heure
 
 ![Détail opérateur et alternatives parfois le lendemain](figures/f4c-detail.jpg){.capture}
 
-*Figure F4c - Détail opérateur sur le rejeu du 1er juillet 2024. Application de C, capture locale par A. Les alternatives peuvent être proposées le lendemain et leur disponibilité reste non vérifiée [R30][R31]. *
+*Figure F4c - Détail opérateur sur le rejeu du 1er juillet 2024. Application de C, capture réalisée par A sur main à `0b12e95` avec cet extrait figé, dans une fenêtre de 1 280 px de large cadrée sur la vue détail. Capture non versionnée à la prise de vue. Les alternatives peuvent être proposées le lendemain et leur disponibilité reste non vérifiée [R30][R31]. *
 
 </section>
 
