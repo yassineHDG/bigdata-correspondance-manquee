@@ -36,12 +36,12 @@ flowchart LR
   SB --> PG
   PG --> SUP[Superset]
   KA --> GRA[Grafana via Prometheus]
-  GS --> API[API de lecture] --> APP[Application opérateur]
+  GS -.-> EX[Extrait figé du rejeu, hors Git] --> API[API de lecture] --> APP[Application opérateur]
   AF[Airflow : DAG vols_batch] -.-> B
   AF -.-> TR
 ```
 
-*Lecture : les flèches pleines portent les données, les flèches pointillées le calcul partagé ou l'orchestration. Le même module `compute_connection_features` produit les variables de Gold (batch) et celles du scoring en flux [R4][R13]. Sources : [R1], [R4], [R12], [R13].*
+*Lecture : les flèches pleines portent les données, les flèches pointillées le calcul partagé, l'orchestration ou l'extraction figée : l'application opérateur lit un extrait figé du rejeu, pas la Gold en direct. Le même module `compute_connection_features` produit les variables de Gold (batch) et celles du scoring en flux [R4][R13]. Sources : [R1], [R4], [R12], [R13].*
 
 - **Batch.** Les vols BTS et la météo METAR passent par Bronze, Silver (section 2) puis Gold, qui contient une ligne par correspondance labellisée ou non, avec 36 colonnes, partitionnée par année et mois UTC de T puis par hub [R3][R10]. Spark SQL en tire un cube d'agrégats (`src/analytics/cube_queries.sql`) et le GBT de Spark MLlib est entraîné sur les mois d'entraînement [R10].
 - **Streaming.** Un producteur rejoue dans le topic Kafka `vols` les départs prévus d'une fenêtre de l'historique, ordonnés par instant de départ prévu, à vitesse accélérée (60 × dans la fenêtre de référence). Le message ne contient que des horaires **prévus** : heures réelles, météo et historiques restent hors du message. Un job Spark Structured Streaming score chaque correspondance dont le vol est l'entrant, avec le modèle v1 du registre MLflow, puis un second job écrit les alertes dans Gold avant de les publier dans le topic `alertes` [R4].
