@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 153" role="img" aria-labelledby="title">
+  <title id="title">Flux de données batch, streaming et restitution de Vols</title>
+  <style>
+    text { font-family: Arial, sans-serif; fill: #15384e; font-size: 13px; }
+    .heading { font-weight: 700; font-size: 14px; }
+    rect { fill: #edf5f6; stroke: #c2d9de; }
+  </style>
+  <rect x="1" y="1" width="678" height="46" rx="5"/>
+  <rect x="1" y="53" width="678" height="46" rx="5"/>
+  <rect x="1" y="105" width="678" height="46" rx="5"/>
+  <text class="heading" x="12" y="19">Batch · Airflow</text>
+  <text x="12" y="37">BTS et METAR → Bronze → Silver → Gold Delta → cube Spark SQL et GBT → MLflow</text>
+  <text class="heading" x="12" y="71">Streaming · Simulation par rejeu</text>
+  <text x="12" y="89">Silver → Kafka → Spark et modèle MLflow → scores et alertes Gold → Kafka alertes</text>
+  <text class="heading" x="12" y="123">Restitution · Module de features commun au batch et au streaming</text>
+  <text x="12" y="141">Postgres → Superset  •  Prometheus → Grafana  •  Extrait figé → API → application</text>
+</svg>
