@@ -150,7 +150,7 @@ function Suggestions({ id, carriersDiffer, inArrival, outArrival }: { id: string
   return (
     <section aria-labelledby="suggestions" className="block suggestions">
       <h2 id="suggestions">Suggestions à valider par un opérateur</h2>
-      <p className="note">Vols postérieurs du même jour sur la même route, triés par heure de départ. Les écarts comparent des horaires prévus, ce ne sont pas des retards constatés. Disponibilité non vérifiée : les sources ne contiennent aucune donnée de places.</p>
+      <p className="note">Vols postérieurs sur la même route, triés par heure de départ, parfois le lendemain. Les écarts comparent des horaires prévus, ce ne sont pas des retards constatés. Disponibilité non vérifiée : les sources ne contiennent aucune donnée de places.</p>
       {carriersDiffer !== null && (
         <p className="note" data-testid="ticket-note">
           {carriersDiffer
