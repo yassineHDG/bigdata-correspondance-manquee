@@ -167,24 +167,27 @@ docker compose --profile kafka --profile monitoring --profile app down
 
 Ajouter `--profile superset` si Superset a été démarré. `down -v` supprime aussi les volumes Docker (durée de conservation décidée par A, voir la [gouvernance](gouvernance.md#1-données-réelles-utilisées)).
 
-## Relevé de la répétition (rempli par B)
+## Relevé de la répétition (B, 15 décembre 2026)
 
-Un tableau par exécution, dans la PR. Chronométrer chaque étape du début de la commande à l'obtention du résultat attendu.
+Répétition de bout en bout de B, reportée ici depuis son [commentaire sur la PR #63](https://github.com/yassineHDG/bigdata-correspondance-manquee/pull/63#issuecomment-7748974025) pour que le rapport ne dépende pas d'un commentaire. Chaque étape est chronométrée du début de la commande à l'obtention du résultat attendu. Le jeu de test (novembre et décembre 2024) n'a jamais été lu ni scoré.
 
 | Champ | Valeur |
 | --- | --- |
-| SHA de `main` | |
-| Machine (RAM, CPU, système) | |
-| Date | |
+| SHA exécuté | `116f3fc` (PR #63, base `main` `79ffd1e`) |
+| Machine | 16 CPU, 20 Go de RAM côté WSL2, Ubuntu 26.04, Docker 29.2.1 |
+| Date | 15 décembre 2026 |
+| Contexte | rejeu, scoring et alertes exécutés dans l'image `vols-airflow` (pas de Java ni de Spark dans le WSL de B) |
 
 | Étape | Durée | Résultat observé | Écart avec le résultat attendu |
 | --- | --- | --- | --- |
-| 1 · Démarrage Compose | | | |
-| 2 · Rejeu (98 départs) | | | |
-| 3 · Scoring et alertes (5 546, 1 041, 1 041) | | | |
-| 4 · Grafana | | | |
-| 5 · Superset (5 panneaux, coût 1 642 551) | | | |
-| 6 · Application opérateur | | | |
-| Total | | | |
+| 1 · Démarrage Compose (kafka, monitoring, app) | 62,3 s | 6 services démarrés, `check_kafka` réussi | aucun |
+| 2 · Rejeu (98 départs) | 61,7 s | 98 départs sur le topic `vols` ; producteur seul : 46,75 s | le script annonçait 20 s (mesure de A) : corrigé en « environ 47 s » |
+| 3 · Scoring et alertes (5 546, 1 041, 1 041) | 510,0 s | 5 546 scores ; 1 041 alertes dans Delta et 1 041 messages Kafka validés | aucun sur les comptes |
+| 4 · Grafana | 23,9 s, dont 20 s d'attente | broker à 1, `vols` à 98, offset de `alertes` à 1 057 (1 041 messages et 16 marqueurs de transaction), job Spark à 0 | aucun : le 0 est normal avec `--available-now` |
+| 5 · Superset (5 panneaux, coût 1 642 551) | non chronométrée, vérification visuelle | 5 panneaux, coût « 1 642 551 », précision 30,03 % et rappel 48,20 %, aucun bloc coupé à 1440 × 900 | aucun |
+| 6 · Application opérateur | 2,2 s | 5 546 correspondances évaluées, 12 aéroports, 1 041 élevé, 801 moyen, 3 704 faible ; détail et 8 alternatives « disponibilité non vérifiée » | aucun |
+| Total | 739 s avec les comptages, 660 s sans | | |
+
+Lecture du total : les 660 s sont la somme des étapes 1, 2, 3, 4 et 6 ; l'étape 5 n'est pas chronométrée. Les 739 s ajoutent le temps des comptages de contrôle (scores, alertes, messages Kafka). Le scoring (510 s, rejeu de 5 546 paires en `--available-now`) domine ; le scoring continu sur la Gold complète est plus lent encore, voir la limite de l'étape 3 et [monitoring](monitoring.md). Les corrections demandées par cette répétition (graphique de coût recréé à chaque provisionnement, rangement du zip de l'extrait) ont été revérifiées par B sur le commit `5912e56`. La démonstration se fait sur un volume Superset neuf : le format du taux total ne se met pas à jour sur une instance déjà provisionnée.
 
 Une durée non mesurée reste « non mesuré » ; un test ou une étape ignorés laissent le contrôle à effectuer sur la machine équipée.
