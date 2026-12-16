@@ -26,7 +26,7 @@ Sources : [R26][R28]. Sur les 8 464 164 paires scorées, 7,90 % sont de niveau �
 
 Le tableau « Vols – flux de démonstration » suit le rejeu : état du broker Kafka (1), nombre de messages du topic `vols` (98) et du topic `alertes`, et état du job Spark de scoring [R29]. L'offset du topic `alertes` vaut **1 057**, soit 1 041 messages et 16 marqueurs de transaction : l'offset mesure l'activité du topic, pas un nombre d'alertes. Le nombre d'alertes est celui de la table Delta (1 041), recoupé par 1 041 messages lus en `read_committed` [R29].
 
-Deux limites sont connues et non corrigées. Les couleurs du tableau sont parfois trompeuses (des compteurs en rouge, un « 0 » du job Spark en vert, alors que 0 est normal avec `--available-now`). Le scoring continu sur la Gold complète est lent : environ 0,25 ligne par seconde, des lots de 320 à 375 s contre un déclencheur de 10 s, cause non analysée [R29].
+Deux limites sont connues et non corrigées. Les couleurs du tableau n'ont pas été retouchées : certains panneaux gardent les couleurs par défaut, sans lien avec le niveau de risque [R32]. Le scoring continu sur la Gold complète est lent : environ 0,25 ligne par seconde, des lots de 320 à 375 s contre un déclencheur de 10 s, cause non analysée [R29].
 
 *Figure F4b · Tableau Grafana après le rejeu de référence. À fournir par B.*
 
@@ -34,13 +34,13 @@ Deux limites sont connues et non corrigées. Les couleurs du tableau sont parfoi
 
 L'API de lecture est en lecture seule : elle n'écrit jamais dans le lakehouse et ne charge jamais le modèle. Elle sert un **extrait figé du rejeu** (six tables, environ 750 Ko, rangé hors Git) : 5 546 correspondances scorées, 12 hubs, instants de décision de 12 h 00 à 12 h 03 UTC [R27][R30].
 
-L'application opérateur présente trois vues, avec un bandeau permanent « Démonstration – flux rejoué à partir de données historiques, passagers fictifs ». Aucun passager n'est représenté : l'application montre des correspondances (vols, marge, score), jamais des personnes [R30].
+L'application opérateur présente trois vues, avec un bandeau permanent « Démonstration - flux rejoué à partir de données historiques, passagers fictifs ». Aucun passager n'est représenté : l'application montre des correspondances (vols, marge, score), jamais des personnes [R30].
 
 - **Liste des correspondances.** Triées par probabilité estimée de correspondance manquée, avec les niveaux **élevé** (1 041), **moyen** (801) et **faible** (3 704), toujours indiqués par un libellé, une icône et une couleur. Le seuil d'alerte (0,143) et les mesures de validation (30,03 % et 48,20 %, octobre 2024) sont rappelés sur la page.
 - **Détail d'une correspondance.** Probabilité estimée, valeurs connues à l'instant de décision (regroupées en cinq familles et présentées comme des valeurs, non comme des contributions du modèle), importance globale du modèle par famille, et suggestions à valider par un opérateur. Chaque suggestion porte la mention « **disponibilité non vérifiée** » et le bouton s'appelle « Proposer à l'opérateur » : l'application recommande, elle ne réserve rien.
 - **Aéroports.** Pour chacun des hubs, le nombre de correspondances par niveau et la part estimée en risque élevé, avec un lien vers la liste filtrée.
 
-Les alternatives sont les vols postérieurs sur la même route, triés par heure de départ prévue. Dans l'extrait, elles vont du 1er juillet 14 h 20 au 2 juillet 6 h 59 UTC (22 272 lignes) : ce ne sont pas tous des vols du même jour, et l'écran le dit [R30][R31]. Pour la correspondance CID → CLT → ORD de la démonstration, huit alternatives sont affichées.
+Les alternatives sont les vols postérieurs sur la même route, triés par heure de départ prévue. Dans l'extrait, elles vont du 1er juillet 14 h 20 au 2 juillet 6 h 59 UTC : ce ne sont pas tous des vols du même jour, et l'écran le dit [R30][R31].
 
 *Figure F4c · Application opérateur sur `main` (liste, détail avec alternatives, aéroports), prises à 1280 × 800 sur l'extrait figé. Captures de C, hors Git.*
 

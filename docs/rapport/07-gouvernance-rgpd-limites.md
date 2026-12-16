@@ -51,7 +51,7 @@ Les sources ne contiennent **ni places disponibles ni droit du passager à être
 
 | Limite | Effet | Source |
 | --- | --- | --- |
-| Simulation par rejeu : 1er juillet 2024, [12 h 00, 12 h 05[ UTC, accélération 60 ×, watermark de 5 minutes, 98 départs | ce n'est pas un flux réel ; une fenêtre de cinq minutes ne représente pas une journée d'exploitation | [R33][R35] |
+| Simulation par rejeu : 1er juillet 2024, [12 h 00, 12 h 05[ UTC, accélération 60 × (`--speed 60`), watermark de 5 minutes, 98 départs | ce n'est pas un flux réel ; une fenêtre de cinq minutes ne représente pas une journée d'exploitation | [R32][R33][R35] |
 | Populations distinctes : Superset = validation d'octobre 2024 (8 464 164 paires) ; application = rejeu du 1er juillet 2024 (5 546 correspondances) | un chiffre de l'un ne se lit pas dans l'autre ; le test (novembre–décembre) n'est jamais scoré ni affiché | [R28][R33] |
 | Disponibilité des sièges inconnue | alternatives non vérifiées ; le système propose, l'opérateur décide | [R33] |
 | Délai alerte / arrivée non mesurable | aucun chiffre ; le schéma n'a pas d'instant d'émission (`emitted_at` proposé) | [R28] |
